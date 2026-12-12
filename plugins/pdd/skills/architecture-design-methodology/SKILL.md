@@ -1,14 +1,14 @@
 ---
 name: architecture-design-methodology
 description: "架構設計的方法論：以四元（對象／操作／任務／操作者）描述一個軟件，再以五層（kernel／data／components／plugins／host）決定每個決定落在哪個位置；判準是每一層的狀態集由誰的答案構成，不是模組切得多小。當要設計或重構結構、決定狀態歸屬、切分元件與插件的邊界、審視一個現存架構，或判斷一份需求的複雜度該落在哪裡時使用。"
-version: 2.1.0
+version: 2.1.1
 author: Tsz Kin Lai (LaiTszKin), Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
 metadata:
   hermes:
     tags: [software-development, architecture, layering, state-machine, design]
-    related_skills: [review]
+    related_skills: []
 ---
 
 # 架構設計 — 四個位置與五個落地處
@@ -93,7 +93,7 @@ metadata:
 | plugins | 偶然複雜度：定義自己的任務狀態機給 component 用 | — | host，或其他 plugin |
 | host | 接線本體，也是最大的操作者 | 下面每一個位置，按值傳遞 | 任何具體業務型別 |
 
-三條規則，每一條都有 review 看得見的形狀：
+三條規則，每一條都有審查時看得見的形狀：
 
 - **component 不得命名 plugin。** component 的任務狀態機是純函數，輸入由 host 傳進去；只有接線同時認識兩邊，所以換一個 plugin 不必動 component 一個字。
 - **共用資料只有一個寫入者。** host 寫，其餘位置只讀。隱性狀態來自第二個**寫入者**，不是來自讀者——一個被讀用的值只有一個擁有者，就是一個真相。

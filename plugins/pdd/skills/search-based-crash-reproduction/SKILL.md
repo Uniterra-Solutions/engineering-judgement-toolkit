@@ -8,7 +8,7 @@ platforms: [linux, macos, windows]
 metadata:
   hermes:
     tags: [debugging, reproduction, oracle, constraint-solving, search]
-    related_skills: [architecture-design-methodology, perf-optimize]
+    related_skills: [algorithmic-optimize-methodology, architecture-design-methodology]
 ---
 
 # 搜尋式崩潰重現

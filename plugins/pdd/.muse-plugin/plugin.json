@@ -11,6 +11,10 @@
   "capabilities": {
     "skills": [
       {
+        "id": "algorithmic-optimize-methodology",
+        "path": "skills/algorithmic-optimize-methodology/SKILL.md"
+      },
+      {
         "id": "architecture-design-methodology",
         "path": "skills/architecture-design-methodology/SKILL.md"
       },
@@ -21,10 +25,6 @@
       {
         "id": "manage-repo-knowledge-base",
         "path": "skills/manage-repo-knowledge-base/SKILL.md"
-      },
-      {
-        "id": "perf-optimize",
-        "path": "skills/perf-optimize/SKILL.md"
       },
       {
         "id": "report",

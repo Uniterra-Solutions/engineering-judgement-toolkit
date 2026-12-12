@@ -1,13 +1,12 @@
 # PDD — Proposition-Driven Development
 
-Twelve skills that turn an idea into a falsifiable plan, dispatch it as typed tasks, review it adversarially,
-and record what the process learned. `plan` writes a behaviour-first PRD; `decompose` turns it into typed,
-dispatched tasks with two gates; `implement` builds it batch by batch; `review` gives an independent verdict;
-`explain` re-tells the plan to a non-engineer. `study` maps a repo into per-directory `AGENTS.md`; `archive`
-folds superseded plans into one history; `report` turns an incident into one anti-pattern plus one class of
-fix; `reproduce` finds a machine-checkable trigger for a bug; `perf-optimize` turns a measured bottleneck into
-a proved speedup; `brainstorm` clarifies an unfinished request;
-`visualize` draws that record so its structure can be argued with.
+Six skills, each a body of knowledge rather than a step in a pipeline. `architecture-design-methodology`
+judges a structure by which layer owns which state, and tells each position how it is tested;
+`manage-repo-knowledge-base` writes the observable branches of a unit into `AGENTS.md` from a syntax-tree scan
+and leaves only the intent to be judged; `search-based-crash-reproduction` fixes an assertion on the result
+before it looks for the path that reaches it; `algorithmic-optimize-methodology` replaces a cost function
+rather than shaving its constant; `explain-to-non-technician` re-states a design in the reader's own world;
+`report` turns an incident into one anti-pattern plus one class of fix.
 
 ## Install
 

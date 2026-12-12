@@ -1,8 +1,8 @@
 /**
- * Two-stage proof that the thirteen skills reach a model rather than merely installing.
+ * Two-stage proof that the bundled skills reach a model rather than merely installing.
  *
  * Stage A needs nothing but Node: it imports the bundle's provider (dsh/index.js) and
- * checks what it would hand the host — thirteen `pdd-<name>` candidates, every body
+ * checks what it would hand the host — one `pdd-<name>` candidate per directory in `skills/`, every body
  * complete and free of a Hermes-only tool name. Stage B needs the `dsh` CLI: it links
  * this checkout into a throwaway profile under a THROWAWAY DSH_HOME (never ~/.dsh),
  * boots the real web app, and reads the Session skill catalog over the same
@@ -61,6 +61,7 @@ async function checkProvider() {
     fail('provider listed ' + names.length + ' candidates: ' + names.join(' ') + ' (expected ' + expected.join(' ') + ')')
     return
   }
+  let crossReferenced = false
   for (const candidate of listed) {
     const definition = await provider.get(candidate, {})
     if (definition === undefined) {
@@ -75,10 +76,12 @@ async function checkProvider() {
       if (definition.content.includes(token)) fail(candidate.name + ': body keeps the Hermes-only tool name ' + token)
     }
     if (definition.content.includes('pdd:')) fail(candidate.name + ': body still addresses a skill as pdd:<name>')
+    if (definition.content.includes('pdd-')) crossReferenced = true
   }
-  const sample = await provider.get(listed.find((candidate) => candidate.name === 'pdd-decompose'), {})
-  if (sample !== undefined && !sample.content.includes('pdd-plan')) {
-    fail('pdd-decompose: cross-skill references were not rewritten to a dsh addressable name')
+  // The rewrite that turns `pdd:<name>` into `pdd-<name>` is required to fire at least once — the build fails
+  // otherwise — so a mirror with no cross-reference at all means the claim went unchecked here.
+  if (!crossReferenced) {
+    fail('no body addresses another skill as pdd-<name>; the cross-skill rewrite is never exercised')
   }
   console.log('stage A: ' + listed.length + ' candidates, every body complete and dsh-shaped')
 }
@@ -185,7 +188,13 @@ try {
   const probe = spawnSync(DSH, ['--version'], { encoding: 'utf8' })
   if (probe.status === 0) {
     console.log('dsh: ' + probe.stdout.trim())
-    await checkCatalog(home)
+    try {
+      await checkCatalog(home)
+    } catch (error) {
+      // A stage that dies on a missing file reports one defect and hides the rest, which is the shape this
+      // script exists to avoid: `dsh plugin add` exiting 0 without writing a profile is itself the finding.
+      fail('stage B threw: ' + (error instanceof Error ? error.message : String(error)))
+    }
   } else {
     console.log('stage B skipped: `' + DSH + ' --version` is not on PATH (set DSH_BIN)')
   }

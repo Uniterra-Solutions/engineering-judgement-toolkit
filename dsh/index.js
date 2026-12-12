@@ -1,5 +1,5 @@
 /**
- * The DeepSeek Harness skill provider: registers the thirteen `pdd-<name>` skills from the generated `dsh-skills/` mirror.
+ * The DeepSeek Harness skill provider: registers the bundled `pdd-<name>` skills from the generated `dsh-skills/` mirror.
  *
  * `dsh-skills/` is a generated mirror of the repo's `skills/` tree; never edit it by
  * hand — edit `skills/` and run scripts/build-agent-plugin.py. The discovery and

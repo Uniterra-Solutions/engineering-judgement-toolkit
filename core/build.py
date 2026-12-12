@@ -2,7 +2,7 @@
 
 The Hermes plugin (plugin.yaml + __init__.py) keeps reading skills/ at the repo root; this module copies
 that tree into plugins/pdd/skills/ so one folder is installable by Claude Code, Codex, Grok and Muse, and
-into dsh-skills/ in the shape DeepSeek Harness registers: the same thirteen skills addressed as `pdd-<name>`,
+into dsh-skills/ in the shape DeepSeek Harness registers: the same skills addressed as `pdd-<name>`,
 with the host tool names dsh actually ships. It also validates the Antigravity surface and stamps the
 single-source version into every manifest, including `.antigravity-plugin/plugin.json`.
 
@@ -24,9 +24,10 @@ PLUGIN = ROOT / "plugins" / "pdd"
 DSH = ROOT / "dsh-skills"
 PACKAGE = ROOT / "package.json"
 ANTIGRAVITY = ROOT / ".antigravity-plugin" / "plugin.json"
+MUSE = PLUGIN / ".muse-plugin" / "plugin.json"
 SKILLS = sorted(p.parent.name for p in SRC.glob("*/SKILL.md"))
-MANIFESTS = [PLUGIN / "plugin.json", PLUGIN / ".codex-plugin" / "plugin.json",
-             PLUGIN / ".muse-plugin" / "plugin.json", ANTIGRAVITY]
+MANIFESTS = [PLUGIN / "plugin.json", PLUGIN / ".claude-plugin" / "plugin.json",
+             PLUGIN / ".codex-plugin" / "plugin.json", MUSE, ANTIGRAVITY]
 IGNORE = {"__pycache__", ".DS_Store"}
 
 # How the dsh mirror differs from the canonical tree. dsh names skills `pdd-<name>` (its registry rejects a
@@ -89,10 +90,9 @@ def sync() -> None:
         manifest = json.loads(path.read_text())
         manifest["version"] = version()
         path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
-    muse = PLUGIN / ".muse-plugin" / "plugin.json"
-    manifest = json.loads(muse.read_text())
+    manifest = json.loads(MUSE.read_text())
     manifest["capabilities"]["skills"] = [{"id": s, "path": f"skills/{s}/SKILL.md"} for s in SKILLS]
-    muse.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+    MUSE.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
     package = json.loads(PACKAGE.read_text())
     package["version"] = version()
     PACKAGE.write_text(json.dumps(package, indent=2, ensure_ascii=False) + "\n")
@@ -123,7 +123,7 @@ def check_problems(root: Path | None = None) -> list[str]:
         cmp = filecmp.dircmp(src, dst)
         if cmp.diff_files or cmp.left_only or cmp.right_only:
             problems.append(f"stale mirror: {skill}")
-    listed = [s["id"] for s in json.loads(MANIFESTS[2].read_text())["capabilities"]["skills"]]
+    listed = [s["id"] for s in json.loads(MUSE.read_text())["capabilities"]["skills"]]
     if listed != SKILLS:
         problems.append(f"muse lists {len(listed)} skills, skills/ has {len(SKILLS)}")
     for manifest in MANIFESTS + [PACKAGE]:

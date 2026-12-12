@@ -1,7 +1,7 @@
 {
   "name": "pdd",
   "version": "4.0.0",
-  "description": "Proposition-Driven Development: nine skills that show each requirement holds against the code, audit whether the tests establish it, map a codebase into AGENTS.md, turn a reported failure into a pinned reproducer, prove a speedup against a measured baseline, and keep what the process learned.",
+  "description": "Proposition-Driven Development: skills that show each requirement holds against the code, audit whether the tests establish it, map a codebase into AGENTS.md, turn a reported failure into a pinned reproducer, prove a speedup against a measured baseline, and keep what the process learned.",
   "skills": "./skills/",
   "interface": {
     "displayName": "PDD"

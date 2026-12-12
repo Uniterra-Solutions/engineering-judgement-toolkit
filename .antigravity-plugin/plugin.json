@@ -3,7 +3,7 @@
   "name": "pdd",
   "displayName": "PDD — Proposition-Driven Development",
   "version": "4.0.0",
-  "description": "Proposition-Driven Development: nine skills that verify each requirement against the code, review whether the tests establish it, and map a repository into AGENTS.md.",
+  "description": "Proposition-Driven Development: skills that judge a structure by position, verify each requirement against the code, review whether the tests establish it, and map a repository into AGENTS.md.",
   "suggestedPrompts": [
     "Show each requirement holds against the code with pdd:verify",
     "Audit whether the tests establish the requirements with pdd:review",

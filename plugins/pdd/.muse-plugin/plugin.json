@@ -11,6 +11,10 @@
   "capabilities": {
     "skills": [
       {
+        "id": "architecture-design-methodology",
+        "path": "skills/architecture-design-methodology/SKILL.md"
+      },
+      {
         "id": "brainstorm",
         "path": "skills/brainstorm/SKILL.md"
       },

@@ -15,8 +15,8 @@
         "path": "skills/architecture-design-methodology/SKILL.md"
       },
       {
-        "id": "explain",
-        "path": "skills/explain/SKILL.md"
+        "id": "explain-to-non-technician",
+        "path": "skills/explain-to-non-technician/SKILL.md"
       },
       {
         "id": "perf-optimize",

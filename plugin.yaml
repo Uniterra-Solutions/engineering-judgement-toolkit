@@ -5,10 +5,9 @@ description: >
   pdd:architecture-design-methodology describes a program as four positions and places every decision in
   one of five layers, judging a structure by which answer set each layer's state set is built from, and
   telling each position how it is tested.
-  pdd:review audits whether the tests establish the requirements. pdd:reproduce turns a known failure into
-  a pinned reproducer. pdd:perf-optimize proves a speedup against a measured baseline. pdd:study maps a
-  codebase into AGENTS.md. pdd:explain re-tells the plan to a non-engineer. pdd:report turns a process
-  incident into an anti-pattern.
+  pdd:reproduce turns a known failure into a pinned reproducer. pdd:perf-optimize proves a speedup against
+  a measured baseline. pdd:study maps a codebase into AGENTS.md. pdd:explain re-tells the plan to a
+  non-engineer. pdd:report turns a process incident into an anti-pattern.
 author: Uniterra Solutions Ltd.
 license: MIT
 homepage: https://github.com/Uniterra-Solutions/pdd-software-development

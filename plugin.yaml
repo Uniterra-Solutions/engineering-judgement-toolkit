@@ -5,7 +5,7 @@ description: >
   pdd:architecture-design-methodology describes a program as four positions and places every decision in
   one of five layers, judging a structure by which answer set each layer's state set is built from, and
   telling each position how it is tested.
-  pdd:reproduce turns a known failure into a pinned reproducer. pdd:perf-optimize proves a speedup against
+  pdd:search-based-crash-reproduction fixes the assertion first, then reverses the guards a result needs. pdd:perf-optimize proves a speedup against
   a measured baseline. pdd:manage-repo-knowledge-base writes each unit's observable branches into AGENTS.md
   from a syntax-tree scan, leaving only the intent to be judged. pdd:explain-to-non-technician re-states a
   design in the reader's own world, so someone outside software can decide with it. pdd:report turns a

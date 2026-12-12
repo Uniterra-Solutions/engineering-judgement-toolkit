@@ -8,7 +8,7 @@ platforms: [linux, macos, windows]
 metadata:
   hermes:
     tags: [software-development, performance, profiling, search, verification]
-    related_skills: [review, reproduce, plan]
+    related_skills: [search-based-crash-reproduction, architecture-design-methodology]
 ---
 
 # Perf Optimize — a measured bottleneck turned into a proved speedup

@@ -31,8 +31,8 @@
         "path": "skills/report/SKILL.md"
       },
       {
-        "id": "reproduce",
-        "path": "skills/reproduce/SKILL.md"
+        "id": "search-based-crash-reproduction",
+        "path": "skills/search-based-crash-reproduction/SKILL.md"
       }
     ],
     "commands": [],

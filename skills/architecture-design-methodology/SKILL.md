@@ -1,7 +1,7 @@
 ---
 name: architecture-design-methodology
 description: "架構設計的方法論：以四元（對象／操作／任務／操作者）描述一個軟件，再以五層（kernel／data／components／plugins／host）決定每個決定落在哪個位置；判準是每一層的狀態集由誰的答案構成，不是模組切得多小。當要設計或重構結構、決定狀態歸屬、切分元件與插件的邊界、審視一個現存架構，或判斷一份需求的複雜度該落在哪裡時使用。"
-version: 1.2.0
+version: 1.3.0
 author: Tsz Kin Lai (LaiTszKin), Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -37,6 +37,7 @@ metadata:
 - **問題陳述**。沒有它，「這段是必然還是偶然」沒有答案，分類不得開始。
 - **每一種實體**（帳戶、訂單、連線……）的狀態集與事件集，以及事件帶的資料。集合必須有限，否則表格不存在。
 - **哪些實作會換**：換掉之後問題陳述是否仍然成立。這一條決定它是不是 plugin。
+- **每一層的工程經驗**：本檔只給判準；每一層的細節、失敗模式、測法與對帳清單在 `references/kernel.md`、`references/data.md`、`references/components.md`、`references/plugins.md`、`references/host.md`。
 
 這份文件不含流程：它不規定先後，不要求產出任何檔案。
 

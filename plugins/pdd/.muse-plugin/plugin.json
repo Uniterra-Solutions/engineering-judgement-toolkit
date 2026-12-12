@@ -11,18 +11,6 @@
   "capabilities": {
     "skills": [
       {
-        "id": "annotate",
-        "path": "skills/annotate/SKILL.md"
-      },
-      {
-        "id": "antiformalism",
-        "path": "skills/antiformalism/SKILL.md"
-      },
-      {
-        "id": "archive",
-        "path": "skills/archive/SKILL.md"
-      },
-      {
         "id": "brainstorm",
         "path": "skills/brainstorm/SKILL.md"
       },
@@ -33,10 +21,6 @@
       {
         "id": "perf-optimize",
         "path": "skills/perf-optimize/SKILL.md"
-      },
-      {
-        "id": "plan",
-        "path": "skills/plan/SKILL.md"
       },
       {
         "id": "report",

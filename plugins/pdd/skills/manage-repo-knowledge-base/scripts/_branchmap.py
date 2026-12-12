@@ -103,6 +103,7 @@ def parse_args(argv, language: str):
         "unit": None, "member": None, "root": None, "select": None,
         "json": False, "include_tests": False, "max_files": 0, "max_branches": 0,
         "allow_parse_errors": False, "quiet": False,
+        "write": None, "prune": False,
     }
     i = 0
     while i < len(argv):
@@ -128,6 +129,10 @@ def parse_args(argv, language: str):
             opts["allow_parse_errors"] = True
         elif a == "--quiet":
             opts["quiet"] = True
+        elif a == "--write":
+            i += 1; opts["write"] = argv[i]
+        elif a == "--prune":
+            opts["prune"] = True
         elif a.startswith("-"):
             die(1, f"branch-map: unknown flag {a!r}")
         else:
@@ -226,6 +231,10 @@ def summarize(rows, carriers, files, limits):
 
 def emit(unit, rows, carriers, files, limits, opts) -> None:
     summary = summarize(rows, carriers, files, limits)
+    if opts.get("write"):
+        # The table is what a machine may write; the intent column stays blank for the agent.
+        import _agents_md
+        print("# " + _agents_md.write_table(opts["write"], rows, opts.get("prune", False)))
     if opts["json"]:
         print(json.dumps({
             "summary": summary,

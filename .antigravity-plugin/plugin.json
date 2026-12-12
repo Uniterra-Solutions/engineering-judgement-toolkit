@@ -3,11 +3,11 @@
   "name": "pdd",
   "displayName": "PDD — Proposition-Driven Development",
   "version": "4.0.0",
-  "description": "Proposition-Driven Development: thirteen skills that turn an idea into a falsifiable plan, verify each requirement against the code, and review whether the tests establish it.",
+  "description": "Proposition-Driven Development: nine skills that verify each requirement against the code, review whether the tests establish it, and map a repository into AGENTS.md.",
   "suggestedPrompts": [
-    "Plan this change with pdd:plan and write the PRD before any code",
-    "Verify every requirement in the PRD against the code with pdd:verify",
-    "Review whether the tests actually establish the requirements with pdd:review"
+    "Show each requirement holds against the code with pdd:verify",
+    "Audit whether the tests establish the requirements with pdd:review",
+    "Map this repository into AGENTS.md with pdd:study"
   ],
   "author": {
     "name": "Uniterra Solutions Ltd.",

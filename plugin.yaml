@@ -1,15 +1,12 @@
 name: pdd
 version: 4.0.0
 description: >
-  Proposition-Driven Development — thirteen skills for a change that is specified, verified and reviewed
-  before it is believed. pdd:plan writes a behaviour-first PRD. pdd:verify shows each requirement holds
-  against the code, by quasi-exhaustive testing or by a rule read against the tree. pdd:review audits
-  whether the tests establish those requirements. pdd:explain re-tells the plan to a non-engineer.
-  pdd:reproduce turns a known failure into a pinned reproducer. pdd:perf-optimize proves a speedup.
-  pdd:study maps a codebase into AGENTS.md. pdd:archive turns old plans into decisions and old failures into one incident report. pdd:brainstorm
-  clarifies a request. pdd:visualize draws that record. pdd:report turns a process incident into an
-  anti-pattern. pdd:antiformalism finds the checks that decide nothing. pdd:annotate gives every source
-  file one header answering what it does, why it exists, how it works and why no other design was chosen.
+  Proposition-Driven Development — the skills a change is held to before it is believed. pdd:verify shows
+  each requirement holds against the code, by quasi-exhaustive testing or by a rule read against the tree.
+  pdd:review audits whether the tests establish those requirements. pdd:explain re-tells the plan to a
+  non-engineer. pdd:reproduce turns a known failure into a pinned reproducer. pdd:perf-optimize proves a
+  speedup against a measured baseline. pdd:study maps a codebase into AGENTS.md. pdd:brainstorm clarifies a
+  request. pdd:visualize draws that record. pdd:report turns a process incident into an anti-pattern.
 author: Uniterra Solutions Ltd.
 license: MIT
 homepage: https://github.com/Uniterra-Solutions/pdd-software-development

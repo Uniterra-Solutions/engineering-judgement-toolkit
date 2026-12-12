@@ -1,7 +1,7 @@
 {
   "name": "pdd-software-development",
   "version": "4.0.0",
-  "description": "Proposition-Driven Development: thirteen skills that turn an idea into a falsifiable plan, show each requirement holds against the code, audit whether the tests establish it, keep what the process learned, and give every file one header it can defend.",
+  "description": "Proposition-Driven Development: nine skills that show each requirement holds against the code, audit whether the tests establish it, map a codebase into AGENTS.md, turn a reported failure into a pinned reproducer, prove a speedup against a measured baseline, and keep what the process learned.",
   "type": "module",
   "main": "./dsh/index.js",
   "exports": {

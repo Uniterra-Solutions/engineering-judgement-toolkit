@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "pdd",
   "displayName": "PDD",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "description": "Proposition-Driven Development: skills that show each requirement holds against the code, audit whether the tests establish it, map a codebase into AGENTS.md, turn a reported failure into a pinned reproducer, prove a speedup against a measured baseline, and keep what the process learned.",
   "compat": {
     "source": "native",
@@ -25,10 +25,6 @@
       {
         "id": "manage-repo-knowledge-base",
         "path": "skills/manage-repo-knowledge-base/SKILL.md"
-      },
-      {
-        "id": "report",
-        "path": "skills/report/SKILL.md"
       },
       {
         "id": "search-based-crash-reproduction",

@@ -2,11 +2,12 @@
 
 These rules apply while the PDD plugin is enabled.
 
-## The skills are the workflow
+## The skills are knowledge, not stages
 
-- When a request matches a PDD skill's description, load that skill and follow its gates literally. A check that cannot fail is not a gate.
+- When a request matches a PDD skill's description, load that skill and follow what it states. A criterion that cannot fail is not a criterion.
+- A skill states the input it needs and the criterion its output is held to; it does not set an order, dispatch work, or hand off.
 - Keep the business vocabulary of the request; do not replace a requirement with an implementation detail.
-- Write skill outputs where the skill says (`<plan-dir>/PRD.md`, `docs/...`, `AGENTS.md`), never inside the plugin directory.
+- Write a skill's output where the skill says (`AGENTS.md`, `BUG-<n>-<slug>.md`, `docs/...`), never inside the plugin directory.
 
 ## One source of truth
 

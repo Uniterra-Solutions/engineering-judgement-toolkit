@@ -1,12 +1,11 @@
 # PDD — Proposition-Driven Development
 
-Six skills, each a body of knowledge rather than a step in a pipeline. `architecture-design-methodology`
+Five skills, each a body of knowledge rather than a step in a pipeline. `architecture-design-methodology`
 judges a structure by which layer owns which state, and tells each position how it is tested;
 `manage-repo-knowledge-base` writes the observable branches of a unit into `AGENTS.md` from a syntax-tree scan
 and leaves only the intent to be judged; `search-based-crash-reproduction` fixes an assertion on the result
 before it looks for the path that reaches it; `algorithmic-optimize-methodology` replaces a cost function
-rather than shaving its constant; `explain-to-non-technician` re-states a design in the reader's own world;
-`report` turns an incident into one anti-pattern plus one class of fix.
+rather than shaving its constant; `explain-to-non-technician` re-states a design in the reader's own world.
 
 ## Install
 

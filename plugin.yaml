@@ -6,7 +6,8 @@ description: >
   one of five layers, judging a structure by which answer set each layer's state set is built from, and
   telling each position how it is tested.
   pdd:reproduce turns a known failure into a pinned reproducer. pdd:perf-optimize proves a speedup against
-  a measured baseline. pdd:study maps a codebase into AGENTS.md. pdd:explain-to-non-technician re-states a
+  a measured baseline. pdd:manage-repo-knowledge-base keeps one AGENTS.md per member and per package root,
+  so an agent can change a directory without reading the tree. pdd:explain-to-non-technician re-states a
   design in the reader's own world, so someone outside software can decide with it. pdd:report turns a
   process incident into an anti-pattern.
 author: Uniterra Solutions Ltd.

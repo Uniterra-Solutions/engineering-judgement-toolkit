@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "pdd",
   "displayName": "PDD",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "description": "Proposition-Driven Development: skills that show each requirement holds against the code, audit whether the tests establish it, map a codebase into AGENTS.md, turn a reported failure into a pinned reproducer, prove a speedup against a measured baseline, and keep what the process learned.",
   "compat": {
     "source": "native",

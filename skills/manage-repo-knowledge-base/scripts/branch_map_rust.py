@@ -14,9 +14,11 @@ it.
 
 How it works: ``workspace_members`` walks upward for the nearest ``Cargo.toml``;
 ``SKIP_MOD_ATTRS`` keeps test modules out of the table unless ``--include-tests``;
-``EXT`` fixes the extensions walked. Macro bodies are not expanded, ``dyn``/generic
-calls are counted rather than resolved, and ``#[cfg(feature)]`` arms are read as written
-— all three appear under ``# limits`` on every run rather than being absorbed silently.
+``EXT`` fixes the extensions walked. ``machine!`` bodies are *expanded* — that macro's body
+is a transition table, so its cells are the branch set — while every other macro body is
+not; ``dyn``/generic calls are counted rather than resolved, and ``#[cfg(feature)]`` arms
+are read as written — all of it appears under ``# limits`` on every run rather than being
+absorbed silently.
 Exit codes: 0 ok, 2 a dependency is missing, 3 the unit was not found, 4 parse errors.
 
 Why not the obvious alternative: reading the member instead of mapping it was the shape
@@ -35,6 +37,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import _branchmap as bm
+import _machine_macro
 
 EXT = (".rs",)
 SKIP_MOD_ATTRS = ("cfg(test)", "cfg(all(test")
@@ -581,15 +584,24 @@ def scan_file(path, unit):
     root = parser.parse(src).root_node
     errors = sum(1 for n in walk(root) if n.type == "ERROR" or n.is_missing)
     rows, carriers = [], carriers_for_file(src, root, path, unit)
+    expanded, payload_forms = 0, 0
     for n in walk(root):
+        if n.type == "macro_invocation" and _machine_macro.is_machine(src, n):
+            found, payload = _machine_macro.rows(src, n, unit, path)
+            rows.extend(found)
+            expanded += 1
+            payload_forms += payload
         if n.type in FUNCS:
             if n.type == "function_item" and has_attr(src, n, SKIP_MOD_ATTRS):
                 continue
             rows.extend(branches_for_fn(src, n, unit, path))
         if n.type == "mod_item" and has_attr(src, n, SKIP_MOD_ATTRS):
             continue
+    macros = sum(1 for n in walk(root) if n.type == "macro_invocation")
     return rows, carriers, errors, {
-        "macros_unexpanded": sum(1 for n in walk(root) if n.type == "macro_invocation"),
+        "macros_unexpanded": macros - expanded,
+        "machine_tables": expanded,
+        "machine_payload_unexpanded": payload_forms,
         "dyn_or_impl_trait": sum(1 for n in walk(root)
                                  if n.type in ("dynamic_type", "bounded_type")),
     }
@@ -605,7 +617,8 @@ def main(argv):
                   + (f" matching {opts['select']!r}" if opts["select"] else ""))
 
     rows, carriers, total_errors = [], [], 0
-    limits = {"macros_unexpanded": 0, "dyn_or_impl_trait": 0}
+    limits = {"macros_unexpanded": 0, "machine_tables": 0,
+              "machine_payload_unexpanded": 0, "dyn_or_impl_trait": 0}
     for f in files:
         try:
             scanned = scan_file(f, unit)
@@ -616,7 +629,7 @@ def main(argv):
         carriers.extend(c)
         total_errors += errs
         for k, v in lim.items():
-            limits[k] += v
+            limits[k] = limits.get(k, 0) + v
 
     if total_errors and not opts["allow_parse_errors"]:
         bm.die(4, f"branch_map_rust: {total_errors} parse error node(s) across "

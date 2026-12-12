@@ -1,5 +1,5 @@
 name: pdd
-version: 5.0.0
+version: 5.0.1
 description: >
   Proposition-Driven Development — the knowledge a change is held to before it is believed.
   pdd:architecture-design-methodology describes a program as four positions and places every decision in

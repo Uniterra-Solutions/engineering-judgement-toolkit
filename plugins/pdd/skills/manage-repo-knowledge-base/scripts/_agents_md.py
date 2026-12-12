@@ -53,7 +53,10 @@ def split_row(line: str) -> list[str]:
 
 
 def bare(text: str) -> str:
-    return text.strip().strip("`").strip()
+    # Undo `cell()`'s escaping: a predicate containing a pipe (`.any(|r| …)`) is written
+    # `\|` so it keeps its column, and without this it could never match its own row again
+    # — every re-run would call it changed, blank the behaviour and prune it.
+    return text.strip().strip("`").strip().replace("\\|", "|")
 
 
 def row_key(site: str, predicate: str) -> tuple[str, str]:

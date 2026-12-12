@@ -15,10 +15,6 @@
         "path": "skills/architecture-design-methodology/SKILL.md"
       },
       {
-        "id": "brainstorm",
-        "path": "skills/brainstorm/SKILL.md"
-      },
-      {
         "id": "explain",
         "path": "skills/explain/SKILL.md"
       },
@@ -41,14 +37,6 @@
       {
         "id": "study",
         "path": "skills/study/SKILL.md"
-      },
-      {
-        "id": "verify",
-        "path": "skills/verify/SKILL.md"
-      },
-      {
-        "id": "visualize",
-        "path": "skills/visualize/SKILL.md"
       }
     ],
     "commands": [],

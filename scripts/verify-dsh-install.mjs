@@ -76,14 +76,47 @@ async function checkProvider() {
       if (definition.content.includes(token)) fail(candidate.name + ': body keeps the Hermes-only tool name ' + token)
     }
     if (definition.content.includes('pdd:')) fail(candidate.name + ': body still addresses a skill as pdd:<name>')
-    if (definition.content.includes('pdd-')) crossReferenced = true
   }
-  // The rewrite that turns `pdd:<name>` into `pdd-<name>` is required to fire at least once — the build fails
-  // otherwise — so a mirror with no cross-reference at all means the claim went unchecked here.
-  if (!crossReferenced) {
-    fail('no body addresses another skill as pdd-<name>; the cross-skill rewrite is never exercised')
-  }
+  checkCrossReferences()
   console.log('stage A: ' + listed.length + ' candidates, every body complete and dsh-shaped')
+}
+
+/**
+ * A source that addresses another skill as `pdd:<name>` must address it as `pdd-<name>` in the mirror.
+ *
+ * This used to be checked on the candidate bodies alone, which broke the moment the only cross-skill
+ * reference came to live in an asset file: the template a skill copies out is not a body, so the check
+ * reported a defect that the build had already handled correctly.
+ */
+function checkCrossReferences() {
+  const carriers = []
+  const walk = (dir, prefix) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name)
+      const relative = prefix === '' ? entry.name : prefix + '/' + entry.name
+      if (entry.isDirectory()) {
+        if (entry.name !== '__pycache__') walk(path, relative)
+      } else if (/\.(md|py)$/.test(entry.name) && readFileSync(path, 'utf8').includes('pdd:')) {
+        carriers.push(relative)
+      }
+    }
+  }
+  walk(join(REPO, 'skills'), '')
+  if (carriers.length === 0) return
+  let rewritten = 0
+  for (const relative of carriers) {
+    const mirror = join(REPO, 'dsh-skills', relative)
+    if (!existsSync(mirror)) {
+      fail('dsh-skills/' + relative + ': missing, but its source addresses a skill as pdd:<name>')
+      continue
+    }
+    const text = readFileSync(mirror, 'utf8')
+    if (text.includes('pdd:')) fail('dsh-skills/' + relative + ': still addresses a skill as pdd:<name>')
+    if (text.includes('pdd-')) rewritten += 1
+  }
+  if (rewritten === 0) {
+    fail('no mirror file addresses another skill as pdd-<name>; the cross-skill rewrite is never exercised')
+  }
 }
 
 /** Import the plugin entry the way the cordis loader does. */

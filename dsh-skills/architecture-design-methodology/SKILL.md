@@ -1,7 +1,7 @@
 ---
 name: architecture-design-methodology
 description: "架構設計的方法論：以四元（對象／操作／任務／操作者）描述一個軟件，再以五層（kernel／data／components／plugins／host）決定每個決定落在哪個位置；判準是每一層的狀態集由誰的答案構成，不是模組切得多小。當要設計或重構結構、決定狀態歸屬、切分元件與插件的邊界、審視一個現存架構，或判斷一份需求的複雜度該落在哪裡時使用。"
-version: 2.0.0
+version: 2.0.1
 author: Tsz Kin Lai (LaiTszKin), Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -148,7 +148,7 @@ metadata:
 
 | 檔案 | 什麼時候打開它 |
 | --- | --- |
-| `references/kernel.md` | 要決定宣告的形式放什麼；懷疑 kernel 空洞化、肥大、或變成 util 垃圾場；要驗「這個形式能不能拒絕錯誤用法」 |
+| `references/kernel.md` | 要決定 kernel 放什麼（狀態機與數據的兩個宣告巨集）；懷疑 kernel 空洞化、肥大、或有人手寫繞過巨集；某個宣告用現有巨集寫不出來、正在考慮繞過它；要驗「這個形式能不能拒絕錯誤用法」 |
 | `references/data.md` | 要決定一個型別或欄位住哪裡；發現第二個寫入者；懷疑某個欄位是可以算出來的派生值 |
 | `references/components.md` | 要判斷某段邏輯是不是必然複雜度；狀態集大到讀不完要拆；component 開始命名某個實作 |
 | `references/plugins.md` | 要判斷一段程式是不是 plugin；plugin 開始互相呼叫或把 SDK 型別洩漏給上層；要為同一個介面寫契約測試 |

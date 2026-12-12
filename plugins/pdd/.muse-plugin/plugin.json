@@ -19,6 +19,10 @@
         "path": "skills/explain-to-non-technician/SKILL.md"
       },
       {
+        "id": "manage-repo-knowledge-base",
+        "path": "skills/manage-repo-knowledge-base/SKILL.md"
+      },
+      {
         "id": "perf-optimize",
         "path": "skills/perf-optimize/SKILL.md"
       },
@@ -29,10 +33,6 @@
       {
         "id": "reproduce",
         "path": "skills/reproduce/SKILL.md"
-      },
-      {
-        "id": "study",
-        "path": "skills/study/SKILL.md"
       }
     ],
     "commands": [],

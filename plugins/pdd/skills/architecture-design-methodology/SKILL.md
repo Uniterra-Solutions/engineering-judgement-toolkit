@@ -1,7 +1,7 @@
 ---
 name: architecture-design-methodology
 description: "架構設計的方法論：以四元（對象／操作／任務／操作者）描述一個軟件，再以五層（kernel／data／components／plugins／host）決定每個決定落在哪個位置；判準是每一層的狀態集由誰的答案構成，不是模組切得多小。當要設計或重構結構、決定狀態歸屬、切分元件與插件的邊界、審視一個現存架構，或判斷一份需求的複雜度該落在哪裡時使用。"
-version: 2.0.3
+version: 2.0.4
 author: Tsz Kin Lai (LaiTszKin), Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -150,7 +150,7 @@ metadata:
 | --- | --- |
 | `references/kernel.md` | 要決定 kernel 放什麼（狀態機與數據的兩個宣告巨集）；懷疑 kernel 空洞化、肥大、或有人手寫繞過巨集；某個宣告用現有巨集寫不出來、正在考慮繞過它；要驗「這個形式能不能拒絕錯誤用法」 |
 | `references/data.md` | 在想純函數要不要做輸入驗證（該收窄輸入域，而不是在函數裡加檢查）；某個元件的輸入型別仍然構造得出非法組合；要決定時間、識別碼這類值該不該放全域 |
-| `references/components.md` | 要判斷某段邏輯是不是必然複雜度；狀態集大到讀不完要拆；component 開始命名某個實作 |
+| `references/components.md` | 要判斷某段邏輯是不是必然複雜度；component 開始命名某個實作；它自己判斷外部世界演進到哪（還沒好、時間到、第幾次）；要把 plugin 的機器塞進它的狀態機；狀態集大到讀不完要拆 |
 | `references/plugins.md` | 要判斷一段程式是不是 plugin；要把它的業務判斷與 I/O 分開；外部元件正在直接呼叫 plugin 的函數或命名它的型別；對外只有一個 `run()` 而沒有狀態宣告；要為同一個介面寫契約測試 |
 | `references/host.md` | 要接線；host 裡出現業務條件分支；排程狀態跑進狀態機；配置開始改變決策結構 |
 

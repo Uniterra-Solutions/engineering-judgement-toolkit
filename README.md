@@ -242,7 +242,7 @@ python3 scripts/build-agent-plugin.py --check   # exit 1 when a mirror or a mani
 | `pdd:plan` | Write the PRD: business model, one behaviour section per flow, `REQ-F` / `REQ-A` |
 | `pdd:decompose` | Turn the PRD into four classes of task (construction / verification / migration / removal), one DAG, two gates, then audit the cut's scope and acceptance criteria with one read-only auditor per seam boundary |
 | `pdd:implement` | Dispatch the batch, accept each unit against the plan's own standard, merge it back into the recorded working branch and close its worktree before the next opens. Two entries: the `TASKS.md` DAG batch by batch, accepted by class; or — with no tasks — one PRD flow the dispatcher cuts into slices itself, accepted against the `REQ-F` each serves, promoted back to `pdd:decompose` the moment the work stops being small |
-| `pdd:reproduce` | Companion: a known failure with an unknown trigger becomes a bounded search — fingerprint, discriminating oracle, declared space, graded objective, cheapest-first search, shrink, double-sided proof, pin, and the answer to why the defect needed a search at all |
+| `pdd:search-based-crash-reproduction` | Companion: a reported crash becomes an executable assertion first, then the guards a result needs are reversed out of the code and the arithmetic to arrive at an input — the search is the fallback where a constraint cannot be inverted |
 | `pdd:perf-optimize` | Companion: a suspected slow step becomes a proved speedup — a harness whose variance is measured before it is trusted, a profiler read at two layers, a written mechanism claim with its Amdahl ceiling before any edit, structural edits before parameters, and a negative control that must go red before the first measurement counts; the surviving patch is `ledger best`, never the agent's last attempt |
 | `pdd:review` | Read PRD + tasks, write a review DAG, dispatch two reviewer types, synthesise findings |
 | `pdd:explain` | Explain a plan to a non-engineer without inventing claims |
@@ -443,17 +443,12 @@ core/                       host-neutral shared code
   hooks.py                  SessionStart integrity check
   dsh_provider.mjs          dsh provider implementation
 skills/                     the only copy of the content, one directory per skill
-  brainstorm/               SKILL.md + references/
-  visualize/                SKILL.md + references/
-  plan/                     SKILL.md + assets/
-  decompose/                SKILL.md + assets/ + references/
-  implement/                SKILL.md + references/
-  review/                   SKILL.md + references/
-  explain/                  SKILL.md + assets/ + references/
-  study/                    SKILL.md + assets/ + references/ + scripts/  (branch_map_rust, branch_map_ts)
-  archive/                  SKILL.md + assets/ + references/
-  report/                   SKILL.md + references/
-  reproduce/                SKILL.md
+  architecture-design-methodology/  SKILL.md + references/ (kernel, data, components, plugins, host)
+  manage-repo-knowledge-base/       SKILL.md + assets/ + references/ + scripts/ (branch_map_rust, branch_map_ts)
+  search-based-crash-reproduction/  SKILL.md + assets/ + references/
+  explain-to-non-technician/        SKILL.md
+  perf-optimize/                    SKILL.md + references/
+  report/                           SKILL.md + references/
 .claude-plugin/
   marketplace.json          marketplace index read by Claude Code, Codex and Muse
 .grok-plugin/

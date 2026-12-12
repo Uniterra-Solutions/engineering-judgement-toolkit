@@ -1,19 +1,18 @@
-"""The Hermes plugin face: registers the thirteen `pdd:<name>` skills from the repo's own `skills/` tree.
+"""The Hermes plugin face: registers the bundled `pdd:<name>` skills from the repo's own `skills/` tree.
 
 Why it exists: Hermes discovers plugins by `plugin.yaml` and calls `register(ctx)`, and
 this is the adapter that turns one directory per skill into `ctx.register_skill()` calls.
 It reads `skills/` directly rather than the generated mirrors, because for Hermes the
 repo root tree is the authority — the mirrors exist for the hosts that cannot read it.
 
-How it works: `register()` walks `skills/`, takes every child that holds a SKILL.md, and
-passes the name plus `_description(skill_md)`. The description is parsed here from the
-frontmatter rather than by the host because `ctx.register_skill` only forwards a
-description it is handed, and a missing one becomes a blank entry in the catalog the
-model matches on. Registered skills stay read-only: nothing is copied into
-`~/.hermes/skills/`, and disabling the plugin removes them from the index without
-deleting anything.
+How it works: `register()` walks `skills/` through `core.skills.discover()` and passes
+each skill's name, path and parsed description. The description is parsed there rather
+than by the host because `ctx.register_skill` only forwards a description it is handed,
+and a missing one becomes a blank entry in the catalog the model matches on. Registered
+skills stay read-only: nothing is copied into `~/.hermes/skills/`, and disabling the
+plugin removes them from the index without deleting anything.
 
-Why not the obvious alternative: shipping a manifest that lists the thirteen skills was
+Why not the obvious alternative: shipping a manifest that lists the skills was
 the alternative, and it drifts the moment a directory is added — a walk cannot go stale.
 The cost is a frontmatter parse in this file, which is a second reader of the same format
 the dsh provider parses, and the two must agree on which line names the skill.

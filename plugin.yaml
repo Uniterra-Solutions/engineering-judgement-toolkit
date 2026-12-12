@@ -3,13 +3,12 @@ version: 4.0.0
 description: >
   Proposition-Driven Development — the knowledge a change is held to before it is believed.
   pdd:architecture-design-methodology describes a program as four positions and places every decision in
-  one of five layers, judging a structure by which answer set each layer's state set is built from.
-  pdd:verify shows
-  each requirement holds against the code, by quasi-exhaustive testing or by a rule read against the tree.
-  pdd:review audits whether the tests establish those requirements. pdd:explain re-tells the plan to a
-  non-engineer. pdd:reproduce turns a known failure into a pinned reproducer. pdd:perf-optimize proves a
-  speedup against a measured baseline. pdd:study maps a codebase into AGENTS.md. pdd:brainstorm clarifies a
-  request. pdd:visualize draws that record. pdd:report turns a process incident into an anti-pattern.
+  one of five layers, judging a structure by which answer set each layer's state set is built from, and
+  telling each position how it is tested.
+  pdd:review audits whether the tests establish the requirements. pdd:reproduce turns a known failure into
+  a pinned reproducer. pdd:perf-optimize proves a speedup against a measured baseline. pdd:study maps a
+  codebase into AGENTS.md. pdd:explain re-tells the plan to a non-engineer. pdd:report turns a process
+  incident into an anti-pattern.
 author: Uniterra Solutions Ltd.
 license: MIT
 homepage: https://github.com/Uniterra-Solutions/pdd-software-development

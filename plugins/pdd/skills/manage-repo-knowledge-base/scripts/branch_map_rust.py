@@ -13,7 +13,7 @@ class and the limits block — so the table is the same shape whichever language
 it.
 
 How it works: ``workspace_members`` walks upward for the nearest ``Cargo.toml``;
-``SKIP_MOD_ATTRS`` keeps test modules out of the table unless ``--include-tests``;
+``test_only`` keeps test modules out of the table unless ``--include-tests``;
 ``EXT`` fixes the extensions walked. ``machine!`` bodies are *expanded* — that macro's body
 is a transition table, so its cells are the branch set — while every other macro body is
 not; ``dyn``/generic calls are counted rather than resolved, and ``#[cfg(feature)]`` arms
@@ -40,7 +40,6 @@ import _branchmap as bm
 import _machine_macro
 
 EXT = (".rs",)
-SKIP_MOD_ATTRS = ("cfg(test)", "cfg(all(test")
 
 
 # --------------------------------------------------------------------------- #
@@ -57,7 +56,7 @@ def workspace_members(start: str):
             m = re.search(r"members\s*=\s*\[(.*?)\]", text, re.S)
             if m:
                 names = re.findall(r'"([^"]+)"', m.group(1))
-                return cur, [n for n in names if not any(c in n for c in "*?[")]
+                return cur, names
         parent = os.path.dirname(cur)
         if parent == cur:
             return None, []
@@ -96,14 +95,25 @@ def resolve_unit(opts):
 # tree helpers
 # --------------------------------------------------------------------------- #
 
-def walk(n):
-    yield n
+def test_only(node):
+    prev = node.prev_named_sibling
+    while prev and prev.type in ("attribute_item", "line_comment", "block_comment"):
+        if prev.type == "attribute_item":
+            attr = re.sub(rb"\s+", b"", prev.text)
+            if re.match(rb"#\[(?:(?:\w+::)*test(?:\(|\])|cfg\((?:test\)|all\(test[,)]))", attr):
+                return True
+        prev = prev.prev_named_sibling
+    return False
+
+
+def walk(n, include_tests=True, own=False):
     stack = [n]
     while stack:
         cur = stack.pop()
-        for c in cur.children:
-            yield c
-            stack.append(c)
+        if cur != n and ((own and cur.type in FUNCS) or (not include_tests and test_only(cur))):
+            continue
+        yield cur
+        stack.extend(reversed(cur.named_children))
 
 
 FUNCS = {"function_item", "closure_expression"}
@@ -145,6 +155,8 @@ def fn_params(src, fn):
         if p.type == "self_parameter":
             out["self"] = "self"
             continue
+        if p.type == "identifier":
+            out[txt(src, p)] = None
         if p.type != "parameter":
             continue
         name = None
@@ -165,7 +177,7 @@ def fn_locals(src, fn):
     """name -> (type text | inferred, byte offset). Only lets, which is enough:
     a local mutably assigned without a let is a pattern we report as unknown."""
     out = {}
-    for n in walk(fn):
+    for n in walk(fn, own=True):
         if n.type != "let_declaration":
             continue
         pat = field(n, "pattern")
@@ -198,10 +210,10 @@ def fn_locals(src, fn):
 # carriers
 # --------------------------------------------------------------------------- #
 
-def carriers_for_file(src, root, path, unit):
+def carriers_for_file(src, root, path, unit, include_tests):
     rows = []
     consts = []
-    for n in walk(root):
+    for n in walk(root, include_tests):
         if n.type == "enum_item":
             name = txt(src, field(n, "name")) if field(n, "name") is not None else "?"
             variants = []
@@ -261,18 +273,17 @@ def carriers_for_file(src, root, path, unit):
 # branches
 # --------------------------------------------------------------------------- #
 
-def predicate_of(src, node):
-    """The expression a branch tests, without the `if`/`while` keyword."""
-    if node.type in ("if_expression", "while_expression"):
-        return field(node, "condition")
+def condition(node):
     if node.type == "match_arm":
-        return field(node, "pattern")
-    if node.type == "let_declaration":
-        return field(node, "pattern")
-    return None
+        value = field(node.parent.parent, "value")
+        return f"match {value.text.decode()}: {field(node, 'pattern').text.decode()}"
+    cond = field(node, "condition")
+    return cond.text.decode() if cond else ""
 
 
 def consequence_of(node):
+    if node.type == "else_clause":
+        return node.named_children[-1]
     if node.type == "if_expression":
         return field(node, "consequence")
     if node.type == "while_expression":
@@ -285,39 +296,12 @@ def consequence_of(node):
     return None
 
 
-def match_arm_guard(src, arm):
-    """`Pattern if guard => ...` — return the guard expression text, if any."""
-    seen_pattern = False
-    for c in arm.children:
-        if c.type == "match_pattern":
-            seen_pattern = True
-            # a guard may live inside the pattern node
-            for g in c.children:
-                if g.type not in ("match_pattern",) and g.parent is not None:
-                    pass
-            for g in c.named_children:
-                if g is not c and g.type not in ("match_pattern",):
-                    return c, g
-            continue
-        if seen_pattern and c.type == "=>":
-            return c, None
-        if seen_pattern and c.is_named and c.type != "block":
-            return arm, c
-    # fall back: scan for the `if` keyword after the pattern
-    kids = arm.children
-    for i, c in enumerate(kids):
-        if c.type == "match_pattern":
-            if i + 2 < len(kids) and kids[i + 1].type == "if":
-                return kids[i], kids[i + 2]
-    return (kids[0] if kids else arm), None
-
-
 def effects_of(src, node, limit=6):
     out = {"returns": [], "writes": [], "throws": [], "awaits": [], "calls": []}
     body = consequence_of(node)
     if body is None:
         return out
-    for n in walk(body):
+    for n in walk(body, own=True):
         if n.type == "return_expression":
             out["returns"].append(bm.one_line(txt(src, n), 100))
         elif n.type in ("assignment_expression", "compound_assignment_expr"):
@@ -391,25 +375,25 @@ def reads_of(src, cond, params, locals_, captured=()):
                 return txt(src, cur)
             if cur.type == "field_expression":
                 cur = field(cur, "value")
-            elif cur.type == "index_expression":
-                cur = cur.named_children[0] if cur.named_children else None
-            elif cur.type == "call_expression":
-                cur = field(cur, "function")
+            elif cur.type in ("index_expression", "call_expression"):
+                resolve(cur)  # Read the computed index / arguments and record nested calls.
+                return None
             elif cur.type == "parenthesized_expression":
                 cur = cur.named_children[0] if cur.named_children else None
             elif cur.type == "await_expression":
                 cur = cur.named_children[0] if cur.named_children else None
             else:
+                resolve(cur)
                 return None
         return None
 
     def resolve(node):
         nonlocal object_state
-        if node.type == "identifier":
+        if node.type in ("identifier", "self"):
             name = txt(src, node)
             if name in ("true", "false", "None", "Some", "Ok", "Err"):
                 return
-            origin, typ, closure = bm.classify_identifier(name, params, locals_, params,
+            origin, typ, closure = bm.classify_identifier(name, params, locals_, {**locals_, **params},
                                                           "self")
             if name == "self":
                 object_state = True
@@ -423,6 +407,8 @@ def reads_of(src, cond, params, locals_, captured=()):
         if node.type == "field_expression":
             base = base_origin(node)
             whole = bm.one_line(txt(src, node), 60)
+            if base is None:
+                return
             if base == "self":
                 object_state = True
                 add(whole, "self")
@@ -444,30 +430,27 @@ def reads_of(src, cond, params, locals_, captured=()):
             fn = field(node, "function")
             if fn is not None:
                 name = callee_of(src, fn)
-                if name.rstrip("!") not in {x.rstrip("!") for x in bm.RUST_PURE_CALLS}:
+                if name not in bm.RUST_PURE_CALLS:
                     calls.append(name)
-                receiver = None
+                if fn.type == "generic_function":
+                    fn = fn.named_children[0]
                 if fn.type == "field_expression":
-                    receiver = field(fn, "value")
-                elif fn.type == "scoped_identifier":
-                    receiver = None
-                if receiver is not None and receiver.type != "identifier":
-                    resolve(receiver)
-                elif receiver is not None:
-                    name0 = txt(src, receiver)
-                    if name0 not in params and name0 not in locals_ and name0 != "self":
-                        add(name0, "external")
-                elif fn.type == "identifier" and txt(src, fn) not in params:
-                    pass  # a free function call: listed in `calls`, not a read
+                    resolve(field(fn, "value"))
             for a in field(node, "arguments").named_children if field(node, "arguments") else []:
                 resolve(a)
             return
+        if node.type == "let_condition":
+            resolve(field(node, "value"))
+            return
         if node.type in ("macro_invocation", "closure_expression", "block", "match_expression"):
+            calls.append(txt(src, field(node, "macro")) + "!" if node.type == "macro_invocation" else node.type)
             return  # not a value read; expanding it here would be a guess
         for c in node.named_children:
             resolve(c)
 
-    resolve(cond)
+    for expr in cond:
+        if expr is not None:
+            resolve(expr)
 
     seen, uniq = set(), []
     for r in reads:
@@ -476,37 +459,6 @@ def reads_of(src, cond, params, locals_, captured=()):
         seen.add(r["symbol"])
         uniq.append(r)
     return uniq, sorted(set(external)), sorted(set(calls)), object_state, sorted(set(captured_hits))
-
-
-def path_condition(src, node, stop):
-    """The conjunction of enclosing if/match predicates, outermost first."""
-    parts = []
-    cur = node.parent
-    while cur is not None and cur.id != stop.id:
-        if cur.type == "if_expression":
-            c = field(cur, "condition")
-            if c is not None:
-                parts.append(bm.one_line(txt(src, c), 120))
-        elif cur.type == "match_arm":
-            pat, guard = match_arm_guard(src, cur)
-            if pat is not None:
-                parts.append(f"match {bm.one_line(txt(src, pat), 80)}")
-            if guard is not None:
-                parts.append(bm.one_line(txt(src, guard), 80))
-        cur = cur.parent
-    return " && ".join(reversed(parts))
-
-
-def walk_own(fn):
-    """Descendants of one function, not descending into closures or nested fns."""
-    stack = [fn]
-    while stack:
-        cur = stack.pop()
-        for c in cur.children:
-            yield c
-            if c.type in FUNCS and c.id != fn.id:
-                continue
-            stack.append(c)
 
 
 def captured_names(src, fn):
@@ -521,95 +473,106 @@ def captured_names(src, fn):
     return out
 
 
-def branches_for_fn(src, fn, unit, path):
+def function_name(node):
+    name = field(node, "name")
+    if name is None and node.parent.type == "let_declaration":
+        name = field(node.parent, "pattern")
+    return name.text.decode() if name else "<closure>"
+
+
+def branches_for_fn(src, fn, unit, path, include_tests):
     params = fn_params(src, fn)
     captured = captured_names(src, fn)
     locals_ = fn_locals(src, fn)
-    name_node = field(fn, "name")
-    fname = txt(src, name_node) if name_node is not None else "<closure>"
+    fname = function_name(fn)
+    scope = bm.scope_name(fn, FUNCS, function_name)
     rows = []
-    for n in walk_own(fn):
-        kind = None
-        if n.type == "if_expression":
-            kind = "else_if" if (n.parent is not None and n.parent.type == "else_clause") else "if"
+    preceding = {}
+    for n in walk(fn, include_tests, own=True):
+        context = None
+        selector = None
+        bindings = {}
+        if n.type in ("if_expression", "while_expression"):
+            kind = "while" if n.type == "while_expression" else "if"
+            if n.parent.type == "else_clause":
+                kind = "else_if"
+            cond = field(n, "condition")
+            predicate = txt(src, cond)
+        elif n.type == "else_clause" and n.named_children[-1].type != "if_expression":
+            kind = "else"
+            cond = field(n.parent, "condition")
+            predicate = f"!({txt(src, cond)})"
         elif n.type == "match_arm":
             kind = "match_arm"
-        elif n.type == "while_expression":
-            kind = "while"
+            pat = field(n, "pattern")  # Includes the guard and even a bare `_`.
+            predicate = txt(src, pat)
+            cond = field(pat, "condition")
+            selector = field(n.parent.parent, "value")
+            # First match wins. A wildcard depends on all guards before it.
+            context = preceding.get(n.parent.id, txt(src, selector))
+            preceding[n.parent.id] = bm.digest(context, predicate)
+            if cond:
+                bindings = {txt(src, c): None for c in walk(pat)
+                            if c.type == "identifier" and c.start_byte < cond.start_byte
+                            and c != field(c.parent, "type") and c.parent.type != "scoped_identifier"}
         elif n.type == "let_declaration" and field(n, "alternative") is not None:
             kind = "let_else"
+            cond = field(n, "value")
+            predicate = f"let {txt(src, field(n, 'pattern'))} = {txt(src, cond)} else"
         elif n.type == "try_expression":
             kind = "try_question"
-        if kind is None:
+            cond = n.named_children[0]
+            predicate = txt(src, n)
+        else:
             continue
 
-        if kind == "try_question":
-            inner = n.named_children[0] if n.named_children else n
-            rows.append(bm.branch_row(
-                unit, path, n.start_point[0] + 1, fname, kind,
-                f"{bm.one_line(txt(src, inner), 80)} is Err",
-                path_condition(src, n, fn), [], [], [],
-                {"returns": ["Err propagated with `?`"], "throws": ["returns early on Err"]}))
-            continue
-
-        pat, guard = (match_arm_guard(src, n) if kind == "match_arm" else (None, None))
-        cond = guard if kind == "match_arm" and guard is not None else predicate_of(src, n)
-        pred_text = bm.one_line(txt(src, cond), 200) if cond is not None else ""
-        if kind == "match_arm" and pat is not None:
-            ptext = bm.one_line(txt(src, pat), 120)
-            pred_text = f"{ptext}" + (f" if {pred_text}" if guard is not None else "")
-
-        local_types = {k: v[0] for k, v in locals_.items()}
-        reads, external, calls, obj, cap = ([], [], [], False, [])
-        if cond is not None:
-            reads, external, calls, obj, cap = reads_of(src, cond, params, local_types,
-                                                        captured)
-            # a local declared after the branch cannot inform its trigger
-            before = [r for r in reads if r["origin"] != "local"
-                      or locals_.get(r["symbol"], (None, 0))[1] < n.start_byte]
-            reads = before or reads
-
+        local_types = {k: t for k, (t, start) in locals_.items() if start < n.start_byte}
+        reads, external, calls, obj, cap = reads_of(
+            src, (selector, cond), params, {**local_types, **bindings}, captured)
+        body = consequence_of(n)
+        effects = effects_of(src, n) if kind != "try_question" else {"returns": ["early return via `?`"]}
         rows.append(bm.branch_row(
-            unit, path, n.start_point[0] + 1, fname, kind, pred_text,
-            path_condition(src, n, fn), reads, external, calls,
-            effects_of(src, n), reads_object_state=obj, captured_reads=cap))
+            unit, path, n.start_point[0] + 1, fname, kind, predicate,
+            bm.path_condition(n, fn, condition), reads, external, calls,
+            effects, reads_object_state=obj, captured_reads=cap, scope=scope,
+            body=txt(src, body) if body else None, selector=context))
     return rows
 
 
-def scan_file(path, unit):
-    src = open(path, "rb").read()
+def scan_file(path, unit, include_tests=False):
+    with open(path, "rb") as fh:
+        src = fh.read()
     tree = bm.require_tree_sitter("rust", {"rust": "tree_sitter_rust"})["rust"]
     from tree_sitter import Language, Parser
     parser = Parser(Language(tree.language()))
     root = parser.parse(src).root_node
-    errors = sum(1 for n in walk(root) if n.type == "ERROR" or n.is_missing)
-    rows, carriers = [], carriers_for_file(src, root, path, unit)
-    expanded, payload_forms = 0, 0
-    for n in walk(root):
-        if n.type == "macro_invocation" and _machine_macro.is_machine(src, n):
-            found, payload = _machine_macro.rows(src, n, unit, path)
-            rows.extend(found)
-            expanded += 1
-            payload_forms += payload
+    errors = max(int(root.has_error), sum(1 for n in walk(root) if n.type == "ERROR" or n.is_missing))
+    rows, carriers = [], carriers_for_file(src, root, path, unit, include_tests)
+    expanded, payload_forms, macros, dynamic = 0, 0, 0, 0
+    for n in walk(root, include_tests):
+        if n.type == "macro_invocation":
+            macros += 1
+            if _machine_macro.is_machine(src, n):
+                found, payload = _machine_macro.rows(src, n, unit, path)
+                rows.extend(found)
+                expanded += bool(found)
+                payload_forms += payload
         if n.type in FUNCS:
-            if n.type == "function_item" and has_attr(src, n, SKIP_MOD_ATTRS):
-                continue
-            rows.extend(branches_for_fn(src, n, unit, path))
-        if n.type == "mod_item" and has_attr(src, n, SKIP_MOD_ATTRS):
-            continue
-    macros = sum(1 for n in walk(root) if n.type == "macro_invocation")
+            rows.extend(branches_for_fn(src, n, unit, path, include_tests))
+        if n.type in ("dynamic_type", "bounded_type"):
+            dynamic += 1
     return rows, carriers, errors, {
         "macros_unexpanded": macros - expanded,
         "machine_tables": expanded,
         "machine_payload_unexpanded": payload_forms,
-        "dyn_or_impl_trait": sum(1 for n in walk(root)
-                                 if n.type in ("dynamic_type", "bounded_type")),
+        "dyn_or_impl_trait": dynamic,
     }
 
 
 def main(argv):
     opts = bm.parse_args(argv, "rust")
     unit, ws = resolve_unit(opts)
+    opts["unit"] = unit
     files = bm.discover_files(unit, EXT, opts["select"], opts["include_tests"],
                               opts["max_files"])
     if not files:
@@ -621,7 +584,7 @@ def main(argv):
               "machine_payload_unexpanded": 0, "dyn_or_impl_trait": 0}
     for f in files:
         try:
-            scanned = scan_file(f, unit)
+            scanned = scan_file(f, unit, opts["include_tests"])
         except Exception as exc:  # a crash must not look like "no branches"
             bm.die(4, f"branch_map_rust: failed on {f}: {exc}")
         r, c, errs, lim = scanned

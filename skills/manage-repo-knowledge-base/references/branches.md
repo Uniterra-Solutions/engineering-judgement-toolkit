@@ -53,7 +53,7 @@ script 在 `notes` 寫一個 value，而它限制的是這一行**能斷言到�
 
 | value | 意思 | 你該怎麼寫 |
 | --- | --- | --- |
-| `pure` | 觸發只讀 parameter 與它自己賦值的區域 variable | 「當 `<predicate>`，caller 看到 `<效果>`」，這樣就完整 |
+| `pure` | 條件裡沒有辨識出外部讀取 | 確認區域 variable 與 helper 的來源，再寫「當 `<predicate>`，caller 看到 `<效果>`」 |
 | `state` | 觸發讀 `self.*` 或 `this.*` | 要說出是哪一個 field，以及那個 state 在別處被設定 |
 | `impure` | 觸發讀 call 之外的東西：configuration、clock、別的 module，或 closure 捕捉的 variable | 觸發回答不完，所以 `notes` 要補 `partial: <缺的擁有者>`，不要寫得像由 input 決定 |
 
@@ -80,4 +80,4 @@ script 在 `notes` 寫一個 value，而它限制的是這一行**能斷言到�
 - **測試不進表格**，除非測試本身是交付物（那時用 `--include-tests`）。
 - **同一行為的多個入口點各寫各的行**，不要合併，因為合併之後 diagram 上只剩一個 terminal，另一條路徑就消失了。
 - **branch 多到表格讀不完**：按入口點拆目錄，產生 package root，而不要在同一張表裡硬塞。
-- **掃描結果叫你失望時**：稀疏可能是真的（行為住在 data 裡），也可能是 `### limits` 指出的東西（`machine!` 以外的 macro、`dyn`、`any` 與 parse error）。先看 limits，再決定要不要人工補。`machine_tables` 是已展開的表數，而 `machine_payload_unexpanded` 是帶 payload 的子句，那種表每一個 payload value 一行，仍然要人工。
+- **掃描結果叫你失望時**：稀疏可能是真的（行為住在 data 裡），也可能是 `# limits` 指出的東西（未展開的 macro、`dyn`、`any` 與 parse error）。先看 limits，再決定要不要人工補。`machine_tables` 是已展開的表數，而 `machine_payload_unexpanded` 是帶 payload 的子句，那種表每一個 payload value 一行，仍然要人工。

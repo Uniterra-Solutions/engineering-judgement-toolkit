@@ -1,31 +1,21 @@
 #!/usr/bin/env python3
-"""Write the scanned branch rows into an `AGENTS.md` study block, keeping every annotation.
+"""Plan and apply the same branch delta against a seven-column study table.
 
-Why it exists: the table was the part a machine could fill and the part a human kept
-retyping, and the retyping is where citations drift from the code they claim. The scan
-already knows the predicate, the line and the purity; only the observable behaviour is a
-judgement, so this module writes the first and leaves a blank cell for the second.
-
-How it works: the block between `<!-- study:begin -->` and `<!-- study:end -->` belongs to
-the tool and everything outside it belongs to a human. Inside, the `## Branches` table is
-parsed, matched against the scan by (site, quoted predicate), and rebuilt: a matched row
-keeps its id and every cell the agent wrote, a row whose predicate changed keeps its id but
-loses its behaviour, a site that vanished is retired by id rather than renumbered, and a
-new site takes the next id. `--prune` then removes the rows that were never annotated,
-because a branch the agent cannot say anything observable about is not a branch.
-
-Why not the obvious alternative: regenerating the whole table from the scan was the first
-shape and it deleted the only part a machine cannot produce. The cost of merging is that
-an id depends on matching a predicate string, which is why the match falls back to the site
-and reports the changed row instead of silently replacing it.
+Keep annotations in Markdown, not in a cache. The snapshot contains only identity and
+source fingerprints, including the candidates deliberately excluded by --prune. Legacy
+blocks have no evidence about previous branch bodies: identify them in the report.
 """
 
 from __future__ import annotations
 
+from collections import Counter, defaultdict
+from datetime import date
+import json
 import os
 import re
 import subprocess
-from datetime import date
+
+from _branchmap import digest
 
 BLOCK_BEGIN = "<!-- study:begin -->"
 BLOCK_END = "<!-- study:end -->"
@@ -35,12 +25,22 @@ TABLE_RULE = "| --- | --- | --- | --- | --- | --- | --- |"
 RETIRED = re.compile(r"<!--\s*retired:\s*([^>]*?)\s*-->")
 GENERATED = re.compile(r"<!--\s*generated:.*?-->")
 COLUMNS = 7
+SNAPSHOT = "<!-- branch-map: "
 
 
-def cell(text: str, limit: int = 180) -> str:
-    """One cell: collapsed whitespace, escaped pipe, no backtick, bounded."""
-    t = " ".join(str(text).split()).replace("|", "\\|").replace("`", "")
-    return t if len(t) <= limit else t[: limit - 1] + "…"
+def quote(text):
+    # Code spans containing template strings need a longer backtick delimiter.
+    ticks = "`" * (1 + max((len(run) for run in re.findall(r"`+", text)), default=0))
+    pad = " " if text.startswith("`") or text.endswith("`") else ""
+    return ticks + pad + text.replace("|", "\\|") + pad + ticks
+
+
+def bare(text):
+    text = text.strip()
+    match = re.fullmatch(r"(`+)(.*?)\1", text)
+    if match:
+        text = match[2].strip()
+    return text.replace("\\|", "|")
 
 
 def split_row(line: str) -> list[str]:
@@ -50,27 +50,6 @@ def split_row(line: str) -> list[str]:
     if body.endswith("|"):
         body = body[:-1]
     return [c.strip() for c in re.split(r"(?<!\\)\|", body)]
-
-
-def bare(text: str) -> str:
-    # Undo `cell()`'s escaping: a predicate containing a pipe (`.any(|r| …)`) is written
-    # `\|` so it keeps its column, and without this it could never match its own row again
-    # — every re-run would call it changed, blank the behaviour and prune it.
-    return text.strip().strip("`").strip().replace("\\|", "|")
-
-
-def row_key(site: str, predicate: str) -> tuple[str, str]:
-    return (bare(site), " ".join(bare(predicate).split()))
-
-
-def tidy_predicate(predicate: str) -> str:
-    """Drop a clause the scan repeated: `Mode::Stream if Mode::Stream` is one clause."""
-    parts = [p.strip() for p in predicate.split(" if ")]
-    kept: list[str] = []
-    for part in parts:
-        if part and part not in kept:
-            kept.append(part)
-    return " if ".join(kept)
 
 
 def machine_note(branch: dict) -> str:
@@ -84,8 +63,8 @@ def parse_rows(lines: list[str]) -> list[dict]:
     rows = []
     for line in lines:
         cells = split_row(line)
-        if len(cells) < COLUMNS:
-            continue
+        if len(cells) != COLUMNS or not re.fullmatch(r"B[0-9]+", bare(cells[0])):
+            raise ValueError("Branches 表格的欄數或 id 不符，保留原檔")
         rows.append({
             "id": bare(cells[0]),
             "branch": cells[1],
@@ -98,83 +77,139 @@ def parse_rows(lines: list[str]) -> list[dict]:
     return rows
 
 
-def merge(existing: list[dict], branches: list[dict], retired: list[str],
-          prune: bool) -> tuple[list[dict], list[str], int, int]:
-    """Return the rows to write, the retired ids, how many were added, how many changed."""
-    by_key: dict[tuple[str, str], dict] = {}
-    by_site: dict[str, list[dict]] = {}
-    by_pred: dict[tuple[str, str], list[dict]] = {}
-    for row in existing:
-        by_key.setdefault(row_key(row["site"], row["trigger"]), row)
-        by_site.setdefault(row["site"], []).append(row)
-        by_pred.setdefault((row["site"].rsplit(":", 1)[0],
-                            " ".join(bare(row["trigger"]).split())), []).append(row)
+def match_rows(existing, candidates, legacy):
+    """Reserve strong matches across the whole scan before falling back to a site.
 
-    used: set[str] = set()
-    matched: dict[int, dict] = {}
-    fresh: list[dict] = []
-    changed = 0
-    for index, branch in enumerate(branches):
-        site = f"{branch['file']}:{branch['line']}"
-        predicate = tidy_predicate(branch["predicate"])
-        row = by_key.get(row_key(site, predicate))
-        if row is not None and row["id"] not in used:
-            used.add(row["id"])
-            notes = row["notes"].replace("predicate changed", "").strip()
-            matched[index] = dict(row, trigger=predicate, notes=notes)
-            continue
-        moved = [r for r in by_pred.get((branch["file"], " ".join(predicate.split())), [])
-                 if r["id"] not in used]
-        if moved:
-            row = moved[0]
-            used.add(row["id"])
-            matched[index] = dict(row, site=site, trigger=predicate)
-            continue
-        same_site = [r for r in by_site.get(site, []) if r["id"] not in used]
-        if same_site:
-            row = same_site[0]
-            used.add(row["id"])
-            changed += 1
-            note = row["notes"]
-            if "predicate changed" not in note:
-                note = (note + " predicate changed").strip()
-            matched[index] = dict(row, trigger=predicate, behaviour="", notes=note)
-            continue
-        fresh.append({
-            "id": None,
-            "branch": "",
-            "behaviour": "",
-            "trigger": predicate,
-            "site": site,
-            "example": "",
-            "notes": machine_note(branch),
-        })
+    A new guard at line 10 must not claim the old line 10 if that guard moved to 11.
+    Never pair ambiguous moves by encounter order.
+    """
+    remaining = {r["id"]: r for r in existing}
+    unmatched = dict(enumerate(candidates))
+    matched = {}
 
-    # stable ids: never renumber, never reuse one a retirement already spent
-    numeric = [int(r["id"][1:]) for r in existing if r["id"][:1] == "B" and r["id"][1:].isdigit()]
-    numeric += [int(r[1:]) for r in retired if r[:1] == "B" and r[1:].isdigit()]
-    nxt = max(numeric, default=0) + 1
-    for row in fresh:
-        row["id"] = f"B{nxt:02d}"
-        nxt += 1
+    def reserve(key, identical=False):
+        before, after = defaultdict(list), defaultdict(list)
+        for row in remaining.values():
+            before[key(row)].append(row)
+        for i, row in unmatched.items():
+            after[key(row)].append(i)
+        for k, ids in after.items():
+            old = before.get(k, [])
+            if len(old) != len(ids) or (len(ids) > 1 and not identical):
+                continue
+            for i, row in zip(ids, old):
+                matched[i] = remaining.pop(row["id"])
+                del unmatched[i]
 
-    ordered = [matched[i] for i in sorted(matched)]
-    ordered += fresh
-    retired = list(dict.fromkeys(retired + [r["id"] for r in existing if r["id"] not in used]))
-
-    if prune:
-        keep = [r for r in ordered if r["behaviour"].strip()]
-        retired = list(dict.fromkeys(retired + [r["id"] for r in ordered if not r["behaviour"].strip()]))
-        ordered = keep
-    return ordered, retired, len(fresh), changed
+    if legacy:
+        reserve(lambda r: (r["site"].rsplit(":", 1)[0], r["trigger"]))
+        reserve(lambda r: (r["site"], r["trigger"]))
+        reserve(lambda r: r["site"])
+    else:
+        reserve(lambda r: (r["owner"], r["trigger"], r["stamp"]))
+        reserve(lambda r: (r["owner"], r["trigger"], r["stamp"], r["site"]), identical=True)
+        reserve(lambda r: (r["owner"], r["trigger"]))
+        reserve(lambda r: (r["owner"], r["site"], r["trigger"]))
+        reserve(lambda r: (r["owner"], r["site"]))
+    return matched, list(remaining.values())
 
 
-def render(rows: list[dict], retired: list[str]) -> list[str]:
+def candidate(branch):
+    # A path is relative to the same root as the visible citation, never to the host.
+    owner = digest(branch["file"], branch["scope"], branch["kind"])
+    note = machine_note(branch)
+    stamp = digest(branch["fingerprint"], note, branch["predicate"])
+    return {"site": f"{branch['file']}:{branch['line']}", "owner": owner, "stamp": stamp,
+            "scope": branch["scope"], "kind": branch["kind"], "path_condition": branch["path_condition"],
+            "trigger": " ".join(branch["predicate"].splitlines()).strip(),
+            "branch": "", "behaviour": "", "example": "", "notes": note,
+            "signature": digest(owner, stamp)}
+
+
+def describe(row):
+    item = {"id": row["id"], "site": row["site"], "predicate": row["trigger"]}
+    if "scope" in row:
+        item.update(scope=row["scope"], kind=row["kind"], path_condition=row["path_condition"])
+    return item
+
+
+def merge(existing, branches, retired, snapshot, baseline, prune):
+    delta = {name: [] for name in ("added", "changed", "moved", "removed", "pruned", "pending")}
+    delta["baseline"] = baseline
+    scanned = [candidate(b) for b in branches]
+    # Keep a pruned candidate hidden only if the group is unchanged. If some
+    # identical occurrences were retained, reserve their sites before excluding any.
+    ignored = Counter(snapshot.get("ignored", []))
+    visible = defaultdict(Counter)
+    for r in existing:
+        if "owner" in r:
+            visible[digest(r["owner"], r["stamp"])][r["site"]] += 1
+    sites = defaultdict(Counter)
+    for r in scanned:
+        sites[r["signature"]][r["site"]] += 1
+    skipped = {k for k, n in ignored.items() if visible[k] <= sites[k]
+               and sum(sites[k].values()) == n + sum(visible[k].values())}
+    candidates, excluded = [], []
+    for row in scanned:
+        key = row["signature"]
+        if key in skipped:
+            if not visible[key][row["site"]]:
+                excluded.append(key)
+                continue
+            visible[key][row["site"]] -= 1
+        candidates.append(row)
+    matched, missing = match_rows(existing, candidates, baseline == "legacy")
+    used = retired + [r["id"] for r in existing]
+    nxt = max((int(i[1:]) for i in used), default=0) + 1
+    delta["removed"] = [describe(r) for r in missing]
+    retired.extend(r["id"] for r in missing)
+    rows = []
+    for i, row in enumerate(candidates):
+        old = matched.get(i)
+        reason = None
+        if old is None:
+            row["id"] = f"B{nxt:02d}"
+            nxt += 1
+            delta["added"].append(describe(row))
+        else:
+            row["id"] = old["id"]
+            if old["trigger"] != row["trigger"]:
+                reason = "predicate changed"
+            elif old.get("stamp", row["stamp"]) != row["stamp"]:
+                reason = "source changed"
+            elif baseline == "legacy" and old["notes"] and old["notes"].split()[:1] != [row["notes"]]:
+                reason = "purity changed"
+            notes = re.sub(r"^(pure|impure|state)\b", "", old["notes"]).strip()
+            if reason or old["behaviour"]:
+                notes = re.sub(r"(?:predicate|source|purity) changed$", "", notes).strip()
+            row["notes"] = " ".join(filter(None, (row["notes"], notes, reason)))
+            row["branch"], row["example"] = old["branch"], old["example"]
+            if reason:
+                delta["changed"].append(dict(describe(row), before=describe(old), reason=reason,
+                                             previous_behaviour=old["behaviour"]))
+            else:
+                row["behaviour"] = old["behaviour"]
+                if old["site"] != row["site"]:
+                    delta["moved"].append(dict(describe(row), before=describe(old)))
+        if not row["behaviour"]:
+            if prune and old and not reason:
+                delta["pruned"].append(describe(row))
+                retired.append(row["id"])
+                excluded.append(row["signature"])
+                continue
+            delta["pending"].append(row["id"])
+        rows.append(row)
+    snapshot["ignored"] = sorted(excluded)
+    snapshot["rows"] = {r["id"]: [r["owner"], r["stamp"]] for r in rows}
+    return rows, delta
+
+
+def render(rows):
     out = [TABLE_HEADER, TABLE_RULE]
     for row in rows:
-        out.append("| `{}` | {} | {} | `{}` | `{}` | {} | {} |".format(
-            row["id"], cell(row["branch"]), cell(row["behaviour"]), cell(row["trigger"]),
-            cell(row["site"]), cell(row["example"]), cell(row["notes"])))
+        cells = [quote(row["id"]), row["branch"], row["behaviour"], quote(row["trigger"]),
+                 quote(row["site"]), row["example"], row["notes"]]
+        out.append("| " + " | ".join(cells) + " |")
     return out
 
 
@@ -204,69 +239,84 @@ def provenance(target: str) -> str:
     return "<!-- generated: {} @ {} -->".format(sha, date.today().isoformat())
 
 
-def new_block(branches: list[dict], prune: bool, target: str) -> str:
-    rows, retired, _, _ = merge([], branches, [], prune)
-    lines = [BLOCK_BEGIN, "", SECTION, ""] + render(rows, retired)
-    lines += ["", "## Selection paths", "",
-              "<!-- 每個入口點一張 flowchart TD；節點 id 來自分支表。 -->", "",
-              provenance(target), BLOCK_END, ""]
-    return "\n".join(lines)
-
-
-def write_table(path: str, branches: list[dict], prune: bool = False) -> str:
-    """Merge the scan into `path` and return one line saying what happened."""
+def update(path, branches, opts):
+    """A preview and a write have exactly one planner; only the last step differs."""
+    root = repo_root(os.path.dirname(os.path.abspath(path)))
     text = ""
     if os.path.exists(path):
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8", newline="") as fh:
             text = fh.read()
+    nl = "\r\n" if "\r\n" in text else "\n"
+    if BLOCK_BEGIN not in text and BLOCK_END not in text:
+        if opts["diff"]:
+            raise ValueError("找不到 study 區塊，請先用 --write 建表")
+        head = text if not text or text.endswith("\n") else text + nl
+        if head.strip():
+            head += nl
+        tail = nl
+        lines = ["", "", SECTION, "", TABLE_HEADER, TABLE_RULE, "", "## Selection paths", "",
+                 "<!-- 每個入口點一張 flowchart TD；節點 id 來自分支表。 -->"]
+        baseline = "new"
+    else:
+        if text.count(BLOCK_BEGIN) != 1 or text.count(BLOCK_END) != 1:
+            raise ValueError("study 標記不完整或重複，保留原檔")
+        head, rest = text.split(BLOCK_BEGIN)
+        block, tail = rest.split(BLOCK_END)
+        lines = block.splitlines()
+        baseline = "legacy"
 
-    root = repo_root(os.path.dirname(os.path.abspath(path)))
-    branches = relative(branches, root)
-
-    if BLOCK_BEGIN not in text or BLOCK_END not in text:
-        prefix = text if not text or text.endswith("\n") else text + "\n"
-        separator = "\n" if prefix.strip() else ""
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(prefix + separator + new_block(branches, prune, root))
-        return f"wrote {len(branches)} rows to {path} (created the study block)"
-
-    head, rest = text.split(BLOCK_BEGIN, 1)
-    block, tail = rest.split(BLOCK_END, 1)
-    lines = block.splitlines()
-
-    start = None
-    for i, line in enumerate(lines):
-        if line.strip().lower().startswith(SECTION.lower()):
-            for j in range(i + 1, len(lines)):
-                if lines[j].strip().startswith("|"):
-                    start = j
-                    break
-            break
-    if start is None:
-        lines += ["", SECTION, "", TABLE_HEADER, TABLE_RULE]
-        start = len(lines) - 2
-    end = start
+    headers = [i for i, line in enumerate(lines) if line.strip() == TABLE_HEADER]
+    if len(headers) != 1:
+        raise ValueError("找不到唯一的七欄 Branches 表頭，保留原檔")
+    start = headers[0]
+    if start + 1 >= len(lines) or not re.fullmatch(r"\|(?:\s*:?---+:?\s*\|){7}", lines[start + 1].strip()):
+        raise ValueError("Branches 表格分隔行不符，保留原檔")
+    end = start + 2
     while end < len(lines) and lines[end].strip().startswith("|"):
         end += 1
-
     existing = parse_rows(lines[start + 2:end])
-    retired_before = []
-    for match in RETIRED.finditer(block):
-        retired_before += [t.strip() for t in match.group(1).split(",") if t.strip()]
-    rows, retired, added, changed = merge(existing, branches, retired_before, prune)
+    retired = []
+    mode = digest(opts["language"], opts["include_tests"], os.path.relpath(opts["unit"], root))
+    snapshot: dict = {"version": 1, "mode": mode}
+    for line in lines:
+        if match := RETIRED.fullmatch(line.strip()):
+            retired.extend(t.strip() for t in match[1].split(",") if t.strip())
+        if line.strip().startswith(SNAPSHOT):
+            if baseline == "snapshot":
+                raise ValueError("branch-map 記錄重複，保留原檔")
+            snapshot = json.loads(line.strip()[len(SNAPSHOT):].removesuffix(" -->"))
+            if not isinstance(snapshot, dict) or not isinstance(snapshot.get("rows"), dict):
+                raise ValueError("branch-map 記錄不完整，保留原檔")
+            if snapshot.get("version") != 1 or snapshot.get("mode") != mode:
+                raise ValueError("掃描範圍或版本不符，請確認 unit、語言與 --include-tests")
+            baseline = "snapshot"
+    ids = [r["id"] for r in existing]
+    if len(set(ids + retired)) != len(ids + retired) or any(not re.fullmatch(r"B[0-9]+", i) for i in retired):
+        raise ValueError("id 重複或格式不符，保留原檔")
+    if baseline == "legacy":
+        extensions = (".rs",) if opts["language"] == "rust" else (".ts", ".tsx", ".cts", ".mts")
+        if any(not row["site"].rsplit(":", 1)[0].endswith(extensions) for row in existing):
+            raise ValueError("舊表格含其他語言的 site，請核對掃描範圍")
+    if baseline == "snapshot":
+        if set(ids) != set(snapshot["rows"]):
+            raise ValueError("表格與 branch-map 的 id 不一致，保留原檔")
+        for row in existing:
+            row["owner"], row["stamp"] = snapshot["rows"][row["id"]]
 
-    body = lines[:start] + render(rows, retired) + lines[end:]
-    body = [line for line in body
-            if not GENERATED.match(line.strip()) and not RETIRED.match(line.strip())]
+    rows, delta = merge(existing, relative(branches, root), retired, snapshot, baseline, opts["prune"])
+    if opts["diff"]:
+        return delta
+    body = lines[:start] + render(rows) + lines[end:]
+    body = [line for line in body if not (GENERATED.fullmatch(line.strip())
+            or RETIRED.fullmatch(line.strip()) or line.strip().startswith(SNAPSHOT))]
     while body and not body[-1].strip():
         body.pop()
     if retired:
         body += ["", "<!-- retired: {} -->".format(", ".join(retired))]
-    body += ["", provenance(root)]
-
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(head + BLOCK_BEGIN + "\n".join(body) + "\n" + BLOCK_END + tail)
-    dropped = len([r for r in existing if r["id"] not in {x["id"] for x in rows}])
-    prune_note = ", pruned unlabelled" if prune else ""
-    return (f"wrote {len(rows)} rows to {path} "
-            f"(+{added} new, {changed} predicate changed, {dropped} dropped{prune_note})")
+    body += ["", SNAPSHOT + json.dumps(snapshot, separators=(",", ":")) + " -->"]
+    if baseline == "snapshot" and body == [line for line in lines if not GENERATED.fullmatch(line.strip())]:
+        return delta  # No source delta: do not churn the commit or date.
+    body.append(provenance(root))
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(head + BLOCK_BEGIN + nl.join(body) + nl + BLOCK_END + tail)
+    return delta

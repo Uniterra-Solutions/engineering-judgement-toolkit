@@ -29,6 +29,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+from itertools import chain
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -132,7 +133,7 @@ def unwrap(node):
     """`(x)` -> `x`, so a predicate is compared without its parentheses."""
     cur = node
     while cur is not None and cur.type == "parenthesized_expression" and cur.named_children:
-        cur = cur.named_children[0]
+        cur = next((c for c in cur.named_children if c.type != "comment"), None)
     return cur
 
 
@@ -150,6 +151,8 @@ def fn_params(src, fn):
     params = field(fn, "parameters") or field(fn, "parameter")
     if params is None:
         return out
+    if params.type == "identifier":
+        return {txt(src, params): None}
     for p in params.named_children:
         if p.type in ("required_parameter", "optional_parameter"):
             pat = field(p, "pattern")
@@ -170,7 +173,7 @@ def fn_params(src, fn):
 
 def fn_locals(src, fn):
     out = {}
-    for n in walk(fn):
+    for n in walk_own(fn, FUNCS):
         if n.type != "variable_declarator":
             continue
         name_node = field(n, "name")
@@ -310,7 +313,7 @@ def base_origin(src, node):
         elif cur.type == "parenthesized_expression":
             cur = unwrap(cur)
         elif cur.type == "call_expression":
-            cur = field(cur, "function")
+            return None
         elif cur.type == "await_expression":
             cur = cur.named_children[0] if cur.named_children else None
         else:
@@ -343,12 +346,8 @@ def reads_of(src, cond, params, locals_, captured=()):
                     object_state = True
                     add("this", "self")
                 return
-            origin, typ, closure = bm.classify_identifier(name, params, locals_, params, "this")
-            if name == "this":
-                object_state = True
-                add("this", "self")
-                return
-            if name in bm.JS_GLOBALS:
+            origin, typ, closure = bm.classify_identifier(name, params, locals_, {**locals_, **params}, "this")
+            if name in bm.JS_GLOBALS and origin == "external":
                 add(name, "global")
                 return
             add(name, origin, typ, closure)
@@ -360,12 +359,15 @@ def reads_of(src, cond, params, locals_, captured=()):
         if node.type == "member_expression":
             whole = bm.one_line(txt(src, node), 60)
             base = base_origin(src, node)
+            if base is None:
+                resolve(field(node, "object"))
+                return
             if base == "this":
                 object_state = True
                 add(whole, "self")
             elif base in params or base in locals_:
                 add(whole, "param" if base in params else "local",
-                    params.get(base) or (locals_.get(base) or (None,))[0])
+                    params.get(base) or locals_.get(base))
             elif base in captured:
                 add(whole, "captured")
             elif base and base[0].isupper():
@@ -385,12 +387,12 @@ def reads_of(src, cond, params, locals_, captured=()):
                         qualified = f"{base}.{name}"
                     if base in bm.JS_GLOBALS:
                         pass  # a library call on a language binding
-                    elif base not in params and base not in locals_ and base != "this":
+                    else:
                         resolve(obj)
+                elif fn.type != "identifier":
+                    resolve(fn)
                 if name not in bm.TS_PURE_CALLS and qualified not in bm.TS_PURE_CALLS:
-                    calls.append(qualified if qualified != name else name)
-                elif fn.type == "subscript_expression":
-                    calls.append("[computed dispatch]")
+                    calls.append(qualified)
             args = field(node, "arguments")
             if args is not None:
                 for a in args.named_children:
@@ -399,7 +401,8 @@ def reads_of(src, cond, params, locals_, captured=()):
         for c in node.named_children:
             resolve(c)
 
-    resolve(cond)
+    for expr in cond:
+        resolve(expr)
     seen, uniq = set(), []
     for r in reads:
         if r["symbol"] in seen:
@@ -414,7 +417,7 @@ def effects_of(src, node, limit=6):
     body = consequence_of(node)
     if body is None:
         return out
-    for n in walk(body):
+    for n in chain((body,), walk_own(body, FUNCS)):
         if n.type == "return_statement":
             out["returns"].append(bm.one_line(txt(src, n), 100))
         elif n.type in ("assignment_expression", "augmented_assignment_expression"):
@@ -438,6 +441,10 @@ def effects_of(src, node, limit=6):
 
 
 def consequence_of(node):
+    if node.type == "else_clause":
+        return node.named_children[-1]
+    if node.type in ("while_statement", "do_statement", "for_statement"):
+        return field(node, "body")
     if node.type == "if_statement":
         return field(node, "consequence")
     if node.type == "switch_case" or node.type == "switch_default":
@@ -449,22 +456,14 @@ def consequence_of(node):
     return None
 
 
-def path_condition(src, node, stop):
-    parts = []
-    cur = node.parent
-    while cur is not None and cur.id != stop.id:
-        if cur.type == "if_statement":
-            c = unwrap(field(cur, "condition"))
-            if c is not None:
-                parts.append(bm.one_line(txt(src, c), 100))
-        elif cur.type in ("switch_case", "switch_default"):
-            parts.append(bm.one_line(txt(src, cur), 80).rstrip(":"))
-        elif cur.type == "ternary_expression":
-            c = field(cur, "condition")
-            if c is not None:
-                parts.append(bm.one_line(txt(src, c), 80))
-        cur = cur.parent
-    return " && ".join(reversed(parts))
+def condition(node):
+    if node.type in ("switch_case", "switch_default"):
+        selector = unwrap(field(node.parent.parent, "value"))
+        case = field(node, "value")
+        label = f"case {case.text.decode()}" if case else "default"
+        return f"switch {selector.text.decode()}: {label}"
+    cond = unwrap(field(node, "condition"))
+    return cond.text.decode() if cond and cond.type != "empty_statement" else ""
 
 
 def nested_in_short_circuit(src, node):
@@ -474,12 +473,12 @@ def nested_in_short_circuit(src, node):
     while cur is not None:
         if cur.type == "binary_expression":
             op = field(cur, "operator")
-            if op is not None and txt(src, op) in ("&&", "||", "??"):
+            if op is not None and op.text == field(node, "operator").text:
                 return True
         if cur.type in ("if_statement", "ternary_expression", "while_statement",
-                        "do_statement"):
+                        "do_statement", "for_statement"):
             c = unwrap(field(cur, "condition"))
-            if c is not None and bm.one_line(txt(src, c)) == bm.one_line(txt(src, node)):
+            if c == node:
                 return True
         if cur.type in FUNCS:
             return False
@@ -518,17 +517,12 @@ def walk_own(fn, skip):
     A nested arrow has its own parameters, so attributing its branches to the
     enclosing function's parameter list mislabels every read in them.
     """
-    stack = [fn]
+    stack = list(reversed(fn.named_children))
     while stack:
         cur = stack.pop()
-        for c in cur.children:
-            if c.id == fn.id:
-                continue
-            if c.type in skip and c.id != fn.id:
-                yield c
-                continue
-            yield c
-            stack.append(c)
+        if cur.type not in skip:
+            yield cur
+            stack.extend(reversed(cur.named_children))
 
 
 def captured_names(src, fn):
@@ -547,25 +541,39 @@ def branches_for_fn(src, fn, unit, path):
     params = fn_params(src, fn)
     captured = captured_names(src, fn)
     locals_ = fn_locals(src, fn)
-    fname = fn_name(src, fn)
+    fname = fn_name(src, fn) if fn.type != "program" else "<module>"
+    scope = bm.scope_name(fn, FUNCS, lambda f: fn_name(src, f))
     rows = []
     for n in walk_own(fn, FUNCS):
         kind = None
-        cond = None
+        cond = selector = predicate = context = None
         if n.type == "if_statement":
             kind = "else_if" if is_else_if(n) else "if"
             cond = unwrap(field(n, "condition"))
-        elif n.type == "switch_case":
-            kind = "switch_case"
+        elif n.type == "else_clause" and n.named_children[-1].type != "if_statement":
+            kind = "else"
+            cond = unwrap(field(n.parent, "condition"))
+            predicate = f"!({txt(src, cond)})"
+        elif n.type in ("while_statement", "do_statement", "for_statement"):
+            cond = unwrap(field(n, "condition"))
+            if cond is None or cond.type == "empty_statement":
+                continue
+            kind = {"while_statement": "while", "do_statement": "do_while", "for_statement": "for"}[n.type]
+        elif n.type in ("switch_case", "switch_default"):
+            kind = n.type
+            selector = unwrap(field(n.parent.parent, "value"))
+            context = txt(src, selector)
+            if kind == "switch_default":
+                # A default may precede later cases; it depends on all of them.
+                context = bm.digest(context, [txt(src, field(c, "value")) for c in n.parent.named_children
+                                              if c.type == "switch_case"])
             cond = field(n, "value")
-        elif n.type == "switch_default":
-            kind = "switch_default"
         elif n.type == "ternary_expression":
             kind = "ternary"
             cond = field(n, "condition")
         elif n.type == "catch_clause":
             kind = "catch"
-            cond = field(n, "parameter")
+            predicate = "catch"
         elif n.type == "binary_expression":
             op = field(n, "operator")
             if op is not None and txt(src, op) in ("&&", "||", "??"):
@@ -573,41 +581,42 @@ def branches_for_fn(src, fn, unit, path):
                     continue
                 kind = f"short_circuit_{txt(src, op)}"
                 cond = n
-        elif n.type == "member_expression" and "?." in txt(src, n):
+        elif n.type in ("member_expression", "subscript_expression", "call_expression") and (
+                field(n, "optional_chain") or any(c.type == "?." for c in n.children)):
             kind = "optional_chain"
-            cond = n
+            cond = field(n, "object") or field(n, "function")
+            predicate = txt(src, n)
         if kind is None:
             continue
 
-        local_types = {k: v[0] for k, v in locals_.items()}
-        reads, external, calls, obj, cap = ([], [], [], False, [])
-        if cond is not None:
-            reads, external, calls, obj, cap = reads_of(src, cond, params, local_types,
-                                                        captured)
-            reads = [r for r in reads if r["origin"] != "local"
-                     or (locals_.get(r["symbol"]) or (None, 0))[1] < n.start_byte] or reads
-
+        local_types = {k: t for k, (t, start) in locals_.items() if start < n.start_byte}
+        reads, external, calls, obj, cap = reads_of(
+            src, (selector, cond), params, local_types, captured)
+        body = n if kind == "ternary" else consequence_of(n)
         rows.append(bm.branch_row(
             unit, path, n.start_point[0] + 1, fname, kind,
-            bm.one_line(txt(src, cond), 200) if cond is not None else "(default)",
-            path_condition(src, n, fn), reads, external, calls,
-            effects_of(src, n), reads_object_state=obj, captured_reads=cap))
+            predicate or (txt(src, cond) if cond is not None else "(default)"),
+            bm.path_condition(n, fn, condition), reads, external, calls,
+            effects_of(src, n), reads_object_state=obj, captured_reads=cap, scope=scope,
+            body=txt(src, body) if body else None, selector=context))
     return rows
 
 
 def scan_file(path, unit, mods):
-    src = open(path, "rb").read()
+    with open(path, "rb") as fh:
+        src = fh.read()
     from tree_sitter import Language, Parser
     lang = Language(mods["tsx"].language_tsx() if path.endswith(".tsx")
                     else mods["ts"].language_typescript())
     root = Parser(lang).parse(src).root_node
     errors = sum(1 for n in walk(root) if n.type == "ERROR" or n.is_missing)
-    rows, carriers = [], carriers_for_file(src, root, path, unit)
+    rows = branches_for_fn(src, root, unit, path)
+    carriers = carriers_for_file(src, root, path, unit)
     for n in walk(root):
         if n.type in FUNCS:
             rows.extend(branches_for_fn(src, n, unit, path))
     limits = {
-        "any_annotations": len(re.findall(rb":\s*any\\b|as any\\b", src)),
+        "any_annotations": len(re.findall(rb":\s*any\b|as any\b", src)),
         "ts_ignore": len(re.findall(rb"@ts-(?:ignore|nocheck|expect-error)", src)),
         "computed_dispatch": sum(1 for n in walk(root)
                                  if n.type == "call_expression"
@@ -623,6 +632,7 @@ def main(argv):
                                  {"ts": "tree_sitter_typescript",
                                   "tsx": "tree_sitter_typescript"})
     unit, ws = resolve_unit(opts)
+    opts["unit"] = unit
     files = bm.discover_files(unit, EXT, opts["select"], opts["include_tests"],
                               opts["max_files"])
     if not files:

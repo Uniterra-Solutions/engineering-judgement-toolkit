@@ -27,6 +27,8 @@ tables disagree about the same concept.
 
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
 import os
 import sys
@@ -39,7 +41,7 @@ ORIGINS = ("param", "local", "self", "external", "callee", "unknown")
 SKIP_DIRS = {
     ".git", ".hg", ".svn", "node_modules", "target", "dist", "build", "out", ".next",
     ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache", ".turbo", ".cache",
-    "coverage", ".gradle", "obj", "bin", "vendor", "third_party", "generated",
+    "coverage", ".gradle", "obj", "vendor", "third_party", "generated",
 }
 
 # Language-provided bindings: reading one is not reading someone's state. A
@@ -98,58 +100,43 @@ def require_tree_sitter(language: str, modules: dict) -> dict:
 
 
 def parse_args(argv, language: str):
-    """Minimal flag parser: the script is invoked by a skill, not by a human."""
-    opts = {
-        "unit": None, "member": None, "root": None, "select": None,
-        "json": False, "include_tests": False, "max_files": 0, "max_branches": 0,
-        "allow_parse_errors": False, "quiet": False,
-        "write": None, "prune": False,
-    }
-    i = 0
-    while i < len(argv):
-        a = argv[i]
-        if a in ("-h", "--help"):
-            print(__doc__ or "")
-            raise SystemExit(0)
-        elif a == "--member":
-            i += 1; opts["member"] = argv[i]
-        elif a == "--root":
-            i += 1; opts["root"] = argv[i]
-        elif a == "--select":
-            i += 1; opts["select"] = argv[i]
-        elif a == "--json":
-            opts["json"] = True
-        elif a == "--include-tests":
-            opts["include_tests"] = True
-        elif a == "--max-files":
-            i += 1; opts["max_files"] = int(argv[i])
-        elif a == "--max-branches":
-            i += 1; opts["max_branches"] = int(argv[i])
-        elif a == "--allow-parse-errors":
-            opts["allow_parse_errors"] = True
-        elif a == "--quiet":
-            opts["quiet"] = True
-        elif a == "--write":
-            i += 1; opts["write"] = argv[i]
-        elif a == "--prune":
-            opts["prune"] = True
-        elif a.startswith("-"):
-            die(1, f"branch-map: unknown flag {a!r}")
-        else:
-            opts["unit"] = a
-        i += 1
-    if not opts["unit"] and not opts["member"]:
-        die(1, f"usage: branch_map_{language}.py <unit-path> | --member NAME "
-               f"[--root DIR] [--select GLOB] [--json]")
-    return opts
+    class Parser(argparse.ArgumentParser):
+        def error(self, message):
+            die(1, f"{self.prog}: {message}")
+
+    p = Parser(prog=f"branch_map_{language}.py")
+    p.add_argument("unit", nargs="?")
+    p.add_argument("--member")
+    p.add_argument("--root")
+    p.add_argument("--select")
+    for option in ("--json", "--include-tests", "--allow-parse-errors", "--quiet"):
+        p.add_argument(option, action="store_true")
+    for option in ("--max-files", "--max-branches"):
+        p.add_argument(option, type=int, default=0)
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--diff", metavar="PATH", help="只列出與現有 study 表格的差異，不寫入")
+    mode.add_argument("--write", metavar="PATH", help="更新 study 表格，保留未變的標註")
+    p.add_argument("--prune", action="store_true", help="移除已看過但沒有標註行為的行")
+    opts = p.parse_args(argv)
+    if not opts.unit and not opts.member:
+        p.error("需要 unit 或 --member")
+    if opts.prune and not opts.write:
+        p.error("--prune 需要 --write PATH")
+    if (opts.write or opts.diff) and (opts.select or opts.max_files or opts.max_branches):
+        p.error("--select、--max-files、--max-branches 只可用於局部掃描，不能比對或更新整份表格")
+    opts.language = language
+    return vars(opts)
 
 
 def discover_files(unit: str, exts: tuple, select: str | None,
                    include_tests: bool, max_files: int) -> list[str]:
     import fnmatch
 
+    def failed(exc):
+        die(4, f"branch-map: {exc}")
+
     found = []
-    for dirpath, dirnames, filenames in os.walk(unit):
+    for dirpath, dirnames, filenames in os.walk(unit, onerror=failed):
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
         for name in sorted(filenames):
             if not name.endswith(exts):
@@ -160,7 +147,9 @@ def discover_files(unit: str, exts: tuple, select: str | None,
             rel = os.path.relpath(os.path.join(dirpath, name), unit)
             parts = rel.split(os.sep)
             is_test = ("tests" in parts or "test" in parts or "__tests__" in parts
-                       or name.endswith(("_test.rs", ".test.ts", ".spec.ts", ".d.ts")))
+                       or name.endswith(("_test.rs", ".test.ts", ".spec.ts", ".d.ts",
+                                         ".test.tsx", ".spec.tsx", ".test.mts", ".spec.mts",
+                                         ".test.cts", ".spec.cts", ".d.cts", ".d.mts")))
             if is_test and not include_tests:
                 continue
             found.append(os.path.join(dirpath, name))
@@ -172,15 +161,63 @@ def discover_files(unit: str, exts: tuple, select: str | None,
 # Rows
 # --------------------------------------------------------------------------- #
 
+def digest(*values):
+    return hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()[:24]
+
+
+def path_condition(node, stop, condition):
+    """Only crossing into a body implies its guard. Never assume a guard inside itself."""
+    parts = []
+    child = node
+    while child.parent is not None and child.parent != stop:
+        parent = child.parent
+        field = parent.child_by_field_name
+        if parent.type in ("if_statement", "if_expression", "ternary_expression",
+                           "while_expression", "while_statement", "for_statement"):
+            test = condition(parent)
+            if test and child == field("alternative"):
+                parts.append(f"!({test})")
+            elif test and child in (field("consequence"), field("body")):
+                parts.append(f"({test})" if "||" in test else test)
+        elif parent.type in ("match_arm", "switch_case", "switch_default"):
+            if child != field("pattern") and not (parent.type == "switch_case" and child == field("value")):
+                parts.append(condition(parent))
+        elif parent.type == "binary_expression" and child == field("right"):
+            op = field("operator")
+            if op and op.text in (b"&&", b"||", b"??"):
+                left = field("left").text.decode()
+                parts.append({b"&&": left, b"||": f"!({left})", b"??": f"{left} == null"}[op.text])
+        child = parent
+    return " && ".join(reversed(parts))
+
+
+def scope_name(fn, funcs, name):
+    parts = []
+    cur = fn
+    while cur is not None:
+        if cur.type in funcs:
+            parts.append(name(cur))
+        elif cur.type == "impl_item":
+            parts.append(cur.text.split(b"{", 1)[0].decode().strip())
+        elif cur.type in ("mod_item", "class_declaration", "class", "trait_item", "internal_module"):
+            ident = cur.child_by_field_name("name")
+            if ident:
+                parts.append(ident.text.decode())
+        cur = cur.parent
+    return "::".join(reversed(parts)) or "<module>"
+
+
 def branch_row(unit, path, line, fn, kind, predicate, path_cond, reads,
                external, calls, effects, macro_context="", reads_object_state=False,
-               captured_reads=None):
+               captured_reads=None, scope=None, body=None, selector=None):
     captured_reads = captured_reads or []
     return {
         "unit": unit,
         "file": path,
         "line": line,
         "fn": fn,
+        "scope": scope or fn,
+        "fingerprint": digest(path_cond, selector, body),
         "kind": kind,
         "predicate": predicate,
         "path_condition": path_cond,
@@ -231,16 +268,41 @@ def summarize(rows, carriers, files, limits):
 
 def emit(unit, rows, carriers, files, limits, opts) -> None:
     summary = summarize(rows, carriers, files, limits)
-    if opts.get("write"):
-        # The table is what a machine may write; the intent column stays blank for the agent.
+    report = {"summary": summary}
+    if opts["write"] or opts["diff"]:
         import _agents_md
-        print("# " + _agents_md.write_table(opts["write"], rows, opts.get("prune", False)))
+        if limits.get("parse_errors"):
+            die(4, "branch-map: parse error，不能用不完整的結果比對或更新表格")
+        try:
+            delta = _agents_md.update(opts["write"] or opts["diff"], rows, opts)
+        except (ValueError, OSError) as exc:
+            die(1, f"branch-map: {exc}")
+        report["delta"] = delta
+        if not opts["json"]:
+            print(f"# 掃描 {len(files)} 個檔案，{len(rows)} 個候選，limits: {limits}")
+            print(f"# {opts['write'] or opts['diff']} ({delta['baseline']}) "
+                  + ("已寫入" if opts["write"] else "唯讀"))
+            for group in ("added", "changed", "moved", "removed", "pruned"):
+                print(f"# {group}: {len(delta[group])}")
+                if opts["quiet"]:
+                    continue
+                for item in delta[group]:
+                    old = item.get("before")
+                    prefix = f"{old['site']} {old['predicate']} -> " if old else ""
+                    scope = f"{item['scope']} [{item['kind']}] " if "scope" in item else ""
+                    print(f"{item['id']} {scope}{prefix}{item['site']} {item['predicate']} "
+                          + item.get("reason", ""))
+            pending = len(delta["pending"]) if opts["quiet"] else ", ".join(delta["pending"]) or "-"
+            print(f"# pending: {pending}")
+        if opts["diff"]:
+            if opts["json"]:
+                print(json.dumps(report, ensure_ascii=False, indent=1))
+            return
     if opts["json"]:
-        print(json.dumps({
-            "summary": summary,
-            "carriers": carriers,
-            "branches": rows,
-        }, indent=1, ensure_ascii=False))
+        report.update(carriers=carriers, branches=rows)
+        print(json.dumps(report, indent=1, ensure_ascii=False))
+        return
+    if opts["quiet"]:
         return
 
     print(f"# {SCHEMA} — {unit}")

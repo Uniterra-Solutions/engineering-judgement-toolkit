@@ -30,17 +30,6 @@ import re
 
 import _branchmap as bm
 
-MACHINE = re.compile(r"\bmachine\s+(\w+)\s*;")
-EVENT = re.compile(r"\bevent\s+(\w+)\s*\{")
-STATE = re.compile(r"\bstate\s+(\w+)\s*\{")
-REJECT = re.compile(r"\breject\s+(\w+)\s*\{")
-TABLE = re.compile(r"\btable\s*\{")
-PAYLOAD_STATE = re.compile(r"\bpayload_state\s+\w+\s*=")
-PAYLOAD_EVENT = re.compile(r"\bpayload_event\s+\w+\s*=")
-ROW = re.compile(r"(\w+)\s*=>\s*\{([^{}]*)\}", re.S)
-CELL = re.compile(r"\s*(\w+)\s*=>\s*(.+?)\s*$", re.S)
-
-
 def is_machine(src, node) -> bool:
     """Does this invocation spell `machine!` (however it is pathed)?"""
     mac = node.child_by_field_name("macro")
@@ -50,77 +39,49 @@ def is_machine(src, node) -> bool:
     return text.rsplit("::", 1)[-1] == "machine"
 
 
-def _body_end(text: str, open_index: int) -> int | None:
-    """The index of the `}` matching the `{` at `open_index`, skipping comments."""
-    depth = 0
-    i = open_index
-    while i < len(text):
-        c = text[i]
-        if c == "/" and i + 1 < len(text) and text[i + 1] == "/":
-            i = text.find("\n", i)
-            if i < 0:
-                return None
-            continue
-        if c == "/" and i + 1 < len(text) and text[i + 1] == "*":
-            i = text.find("*/", i + 2)
-            if i < 0:
-                return None
-            i += 2
-            continue
-        if c == "{":
-            depth += 1
-        elif c == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-        i += 1
-    return None
+def tokens(group):
+    return [c for c in group.children[1:-1] if c.type not in ("line_comment", "block_comment")]
 
 
-def _table_span(text: str) -> tuple[int, int] | None:
-    """(start, end) of the `table { … }` body inside the macro's own text."""
-    m = TABLE.search(text)
-    if not m:
-        return None
-    open_index = m.end() - 1
-    close = _body_end(text, open_index)
-    if close is None:
-        return None
-    return open_index + 1, close
+def entries(group):
+    """Split one level only: comments and nested token trees cannot introduce cells."""
+    items = tokens(group)
+    i = 0
+    while i < len(items):
+        if i + 2 >= len(items) or items[i + 1].type != "=>":
+            raise ValueError("unsupported machine! entry")
+        yield items[i], items[i + 2]
+        i += 3
+        if i < len(items) and items[i].type == ",":
+            i += 1
 
 
 def rows(src: bytes, node, unit: str, path: str):
-    """(rows, payload_forms) for one `machine!` invocation."""
-    text = src[node.start_byte:node.end_byte].decode("utf-8", "replace")
-    named = MACHINE.search(text)
-    if named is None:
-        return [], 0
-    machine = named.group(1)
-
-    span = _table_span(text)
-    if span is None:
-        return [], 0
-    start, end = span
-    body = text[start:end]
-
+    group = next(c for c in node.named_children if c.type == "token_tree")
+    items = tokens(group)
+    clauses = {c.text: items[i + 1] for i, c in enumerate(items[:-1])
+               if c.text in (b"machine", b"table")}
+    payload = sum(c.text in (b"payload_state", b"payload_event") for c in items)
+    table = clauses.get(b"table")
+    if not table or table.type != "token_tree" or b"machine" not in clauses:
+        return [], payload
+    machine = clauses[b"machine"].text.decode()
     out = []
-    for m in ROW.finditer(body):
-        row_name = m.group(1)
-        line = src[: node.start_byte + start + m.start()].count(b"\n") + 1
-        for raw in m.group(2).split(","):
-            cell = raw.strip()
-            if not cell:
-                continue
-            hit = CELL.match(cell)
-            if hit is None:
-                continue
-            event, target = hit.group(1), bm.one_line(hit.group(2), 60)
-            out.append(bm.branch_row(
-                unit, path, line, machine, "machine_cell",
-                f"{row_name} => {{ {event} => {target} }}",
-                "", [], [], [],
-                {"returns": [f"{row_name} --{event}--> {target}"]},
-                macro_context="machine! table cell"))
-
-    payload = len(PAYLOAD_STATE.findall(text)) + len(PAYLOAD_EVENT.findall(text))
+    try:
+        for row, cells in entries(table):
+            if cells.type != "token_tree":
+                return [], payload
+            row_name = row.text.decode()
+            for key, value in entries(cells):
+                event = key.text.decode()
+                target = value.text.decode()
+                if not re.fullmatch(r"\w+|\(\s*err\s+\w+\s*\)", target):
+                    return [], payload
+                out.append(bm.branch_row(
+                    unit, path, row.start_point[0] + 1, machine, "machine_cell",
+                    f"{row_name} => {{ {event} => {target} }}",
+                    "", [], [], [], {"returns": [f"{row_name} --{event}--> {target}"]},
+                    macro_context="machine! table cell", scope=f"{machine}::{row_name}::{event}"))
+    except ValueError:
+        return [], payload
     return out, payload

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "pdd",
-  "version": "5.0.1",
+  "version": "5.1.0",
   "description": "Proposition-Driven Development: skills that show each requirement holds against the code, audit whether the tests establish it, map a codebase into AGENTS.md, turn a reported failure into a pinned reproducer, prove a speedup against a measured baseline, and keep what the process learned.",
   "author": {
     "name": "Uniterra Solutions Ltd.",

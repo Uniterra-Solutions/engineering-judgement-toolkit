@@ -1,4 +1,4 @@
-<!-- pdd-manage-repo-knowledge-base：表格與 generated 行由腳本寫，agent 只填「分支」、「行為」、「例子」。 -->
+<!-- pdd-manage-repo-knowledge-base：表格與 generated 行由 script 寫，agent 只填「分支」、「行為」與「例子」；表頭由 script 決定，不要改。 -->
 <!-- 節名的語言跟著 repo 的文件語言；這份模板用英文節名，中文 repo 請照譯，識別字保留原文。 -->
 
 # {單元名稱}

@@ -27,11 +27,17 @@
       "patch": "./dsh/cordis.patch.yml"
     }
   },
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  },
   "scripts": {
     "check": "python3 scripts/build-agent-plugin.py --check",
     "validate:antigravity": "python3 scripts/validate-antigravity.py"
   },
   "keywords": [
+    "pi-package",
     "dsh",
     "deepseek-harness",
     "skills",

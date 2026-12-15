@@ -1,8 +1,8 @@
 """Skill discovery shared by every host adapter.
 
 The canonical tree is ``skills/``: one directory per skill, each holding a ``SKILL.md``
-whose YAML frontmatter carries ``name`` and ``description``. Hermes, DSH, Antigravity
-and the build script all read that tree; this module is the one place that parses it.
+whose YAML frontmatter carries ``name`` and ``description``. Hermes, DSH, Antigravity,
+Pi and the build script all read that tree; this module is the one place that parses it.
 """
 
 from __future__ import annotations

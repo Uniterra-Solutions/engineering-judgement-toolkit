@@ -1,10 +1,11 @@
 """Mirror skills/ into the portable plugin at plugins/pdd/ and the dsh bundle at dsh-skills/.
 
-The Hermes plugin (plugin.yaml + __init__.py) keeps reading skills/ at the repo root; this module copies
-that tree into plugins/pdd/skills/ so one folder is installable by Claude Code, Codex, Grok and Muse, and
-into dsh-skills/ in the shape DeepSeek Harness registers: the same skills addressed as `pdd-<name>`,
-with the host tool names dsh actually ships. It also validates the Antigravity surface and stamps the
-single-source version into every manifest, including `.antigravity-plugin/plugin.json`.
+The Hermes plugin (plugin.yaml + __init__.py) and the Pi package (`pi.skills` -> ./skills) keep reading
+skills/ at the repo root; this module copies that tree into plugins/pdd/skills/ so one folder is installable
+by Claude Code, Codex, Grok and Muse, and into dsh-skills/ in the shape DeepSeek Harness registers: the same
+skills addressed as `pdd-<name>`, with the host tool names dsh actually ships. It also validates the
+Antigravity surface and the Pi package manifest, and stamps the single-source version into every manifest,
+including `.antigravity-plugin/plugin.json`.
 
 scripts/build-agent-plugin.py is a thin adapter over this module:
 
@@ -17,6 +18,8 @@ import re
 import shutil
 import sys
 from pathlib import Path
+
+from core.skills import split_frontmatter
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "skills"
@@ -50,6 +53,13 @@ DSH_REWRITES = [
 # Hermes-only tool names: none may survive into the dsh mirror, whatever form they take.
 DSH_ABSENT = ("skill_view", "delegate_task", "execute_code", "read_file", "write_file", "search_files")
 TEXT_SUFFIXES = {".md", ".py"}
+# Pi reads resources from the `pi` key in package.json. Only skills are packaged here; extensions,
+# prompts and themes are still validated if added so a typo cannot silently hide a resource.
+PI_RESOURCE_FIELDS = ("extensions", "skills", "prompts", "themes")
+PI_SKILLS_ENTRY = "./skills"
+PI_MAX_NAME = 64
+PI_MAX_DESCRIPTION = 1024
+PI_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
 def version() -> str:
@@ -81,6 +91,83 @@ def dsh_tree() -> tuple:
     return tree, hits, leftovers
 
 
+def pi_problems(root: Path | None = None) -> list[str]:
+    """Validate the root package.json as a Pi package plus the dsh declaration it shares."""
+    root = ROOT if root is None else root
+    problems: list[str] = []
+    package_path = root / "package.json"
+    try:
+        package = json.loads(package_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"package.json: invalid JSON ({exc})"]
+
+    keywords = package.get("keywords")
+    if not isinstance(keywords, list) or "pi-package" not in keywords:
+        problems.append("package.json: keywords must include 'pi-package'")
+
+    manifest = package.get("pi")
+    if not isinstance(manifest, dict):
+        problems.append("package.json: missing pi manifest")
+    else:
+        for field in PI_RESOURCE_FIELDS:
+            entries = manifest.get(field)
+            if entries is None:
+                continue
+            if not isinstance(entries, list) or not all(isinstance(entry, str) for entry in entries):
+                problems.append(f"package.json: pi.{field} must be an array of strings")
+                continue
+            for entry in entries:
+                if entry.startswith(("!", "+", "-")):
+                    continue
+                target = (root / entry).resolve()
+                try:
+                    target.relative_to(root.resolve())
+                except ValueError:
+                    problems.append(f"package.json: pi.{field} entry '{entry}' escapes the package root")
+                    continue
+                if not target.exists():
+                    problems.append(f"package.json: pi.{field} entry '{entry}' does not exist")
+        skills_entries = manifest.get("skills")
+        if skills_entries != [PI_SKILLS_ENTRY]:
+            problems.append(
+                f"package.json: pi.skills must be ['{PI_SKILLS_ENTRY}'] (the canonical skills/ tree)"
+            )
+
+    dsh = package.get("dsh")
+    bundle = dsh.get("bundle") if isinstance(dsh, dict) else None
+    if not isinstance(bundle, dict) or bundle.get("patch") != "./dsh/cordis.patch.yml":
+        problems.append("package.json: dsh.bundle.patch must stay ./dsh/cordis.patch.yml")
+
+    # Pi validates Agent Skills frontmatter on load: missing name/description fails, and lengths warn.
+    for skill in SKILLS:
+        skill_md = root / "skills" / skill / "SKILL.md"
+        if not skill_md.is_file():
+            problems.append(f"missing Pi skill: skills/{skill}/SKILL.md")
+            continue
+        try:
+            frontmatter, _ = split_frontmatter(skill_md.read_text(encoding="utf-8"))
+        except OSError as exc:
+            problems.append(f"skills/{skill}/SKILL.md: cannot read ({exc})")
+            continue
+        name = frontmatter.get("name", "").strip()
+        description = frontmatter.get("description", "").strip()
+        if not name:
+            problems.append(f"skills/{skill}/SKILL.md: Pi requires a skill name")
+        elif name != skill:
+            problems.append(f"skills/{skill}/SKILL.md: name '{name}' does not match directory '{skill}'")
+        elif not PI_NAME_RE.match(name):
+            problems.append(f"skills/{skill}/SKILL.md: Pi skill name '{name}' is not lowercase kebab-case")
+        elif len(name) > PI_MAX_NAME:
+            problems.append(f"skills/{skill}/SKILL.md: Pi skill name exceeds {PI_MAX_NAME} characters")
+        if not description:
+            problems.append(f"skills/{skill}/SKILL.md: Pi requires a skill description")
+        elif len(description) > PI_MAX_DESCRIPTION:
+            problems.append(
+                f"skills/{skill}/SKILL.md: Pi description exceeds {PI_MAX_DESCRIPTION} characters"
+            )
+    return problems
+
+
 def sync() -> None:
     out = PLUGIN / "skills"
     if out.exists():
@@ -96,6 +183,9 @@ def sync() -> None:
     package = json.loads(PACKAGE.read_text())
     package["version"] = version()
     PACKAGE.write_text(json.dumps(package, indent=2, ensure_ascii=False) + "\n")
+    package_problems = pi_problems()
+    if package_problems:
+        raise SystemExit("invalid Pi/dsh package.json:\n" + "\n".join(package_problems))
 
     tree, hits, leftovers = dsh_tree()
     dead = [rule.pattern for (rule, _, required), count in zip(DSH_REWRITES, hits) if required and count == 0]
@@ -129,6 +219,7 @@ def check_problems(root: Path | None = None) -> list[str]:
     for manifest in MANIFESTS + [PACKAGE]:
         if json.loads(manifest.read_text()).get("version") != version():
             problems.append(f"version drift in {manifest.relative_to(ROOT)}")
+    problems.extend(pi_problems(root))
 
     tree, hits, leftovers = dsh_tree()
     for (rule, _, required), count in zip(DSH_REWRITES, hits):
@@ -153,7 +244,7 @@ def check_problems(root: Path | None = None) -> list[str]:
 def check() -> int:
     problems = check_problems()
     print("\n".join(problems) if problems
-          else f"ok: {len(SKILLS)} skills mirrored to plugins/pdd and dsh-skills")
+          else f"ok: {len(SKILLS)} skills mirrored to plugins/pdd and dsh-skills; Pi package reads {PI_SKILLS_ENTRY}")
     return 1 if problems else 0
 
 

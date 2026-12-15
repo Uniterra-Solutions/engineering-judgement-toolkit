@@ -16,9 +16,10 @@ decide for you, how the result is checked, and what makes it fail.
 | `algorithmic-optimize-methodology` | Which cost function to replace, which technique does it, and how the change is proved on a scale curve rather than a single number |
 | `explain-to-non-technician` | Whether someone who will never read the code can decide with the design — using their own world, built from four slots rather than a list of approved words |
 
-One `skills/` tree at the repo root is the only copy of the content. Six manifests point at it, so the same
-five skills install into Hermes Agent, Muse, Claude Code, Codex, Grok Build and Google Antigravity — and into
-DeepSeek Harness (dsh), which names them `pdd-<skill>` because its registry accepts a kebab-case name only.
+One `skills/` tree at the repo root is the only copy of the content. The host manifests all point at it, so the
+same five skills install into Hermes Agent, Muse, Claude Code, Codex, Grok Build, Google Antigravity and Pi —
+and into DeepSeek Harness (dsh), which names them `pdd-<skill>` because its registry accepts a kebab-case name
+only.
 
 ## Install
 
@@ -208,6 +209,33 @@ readiness token for the auth cookie, and reads the Session skill catalog over th
 RPC — the same catalog the model's `skill` tool is built from. With no `dsh` on PATH it runs stage A, says
 stage B was skipped, and exits 0; set `DSH_BIN` to point it at a specific binary.
 
+### 8. Pi
+
+```bash
+pi install git:github.com/Uniterra-Solutions/pdd-software-development
+```
+
+From a local checkout instead of GitHub — the same command, a path instead of a spec:
+
+```bash
+pi install <path>/pdd-software-development
+pi list                    # expect pdd-software-development
+```
+
+`package.json` is also the Pi package manifest: the `pi-package` keyword makes it eligible for the Pi package
+gallery, and `pi.skills` points at the canonical `skills/` tree, so Pi reads the five `SKILL.md` directories
+directly with no mirror and no prefix. Pi discovers them on startup, advertises each by name and description,
+and loads a body only when the task matches its description or the skill is invoked explicitly:
+
+```text
+/skill:architecture-design-methodology
+```
+
+Pi writes personal installs to `~/.pi/agent/settings.json`; add `--local` to write `.pi/settings.json` instead
+(read only after project trust is granted), and `pi remove <source>` to remove it. A git or local package loads
+from the repo root, so the `skills/` tree and each skill's `references/`, `assets/` and `scripts/` travel with
+it, and neither a runtime nor any API key beyond the model provider is required.
+
 ### What each host reads
 
 | Host | Manifest | Marketplace index | Namespacing |
@@ -218,6 +246,7 @@ stage B was skipped, and exits 0; set `DSH_BIN` to point it at a specific binary
 | Codex | `plugins/pdd/plugin.json` (Agent Plugins 1.0) | `.claude-plugin/marketplace.json` | `pdd:<skill>` |
 | Grok Build | `plugins/pdd/plugin.json`, or the `.claude-plugin/` equivalents | `.grok-plugin/marketplace.json` | `pdd:<skill>` |
 | Google Antigravity | `.antigravity-plugin/plugin.json` | — (plugin folder) | `pdd:<skill>` |
+| Pi | `package.json` (`pi-package`, `pi.skills` → `./skills`) | — (git, npm or local path) | `<skill>` |
 | DeepSeek Harness | `package.json` (`dsh.bundle` → `dsh/cordis.patch.yml`) + `dsh/index.js` | — (pnpm profile bundles) | `pdd-<skill>` |
 
 Editing a `SKILL.md` means editing it once, under `skills/`, and running the sync script — the mirror under
@@ -226,15 +255,15 @@ when either drifts:
 
 ```bash
 python3 scripts/build-agent-plugin.py           # mirror skills/ into plugins/pdd/ and dsh-skills/, stamp versions
-python3 scripts/build-agent-plugin.py --check   # exit 1 when a mirror or a manifest version is stale
+python3 scripts/build-agent-plugin.py --check   # exit 1 when a mirror, manifest version or Pi package declaration is stale
 ```
 
 ## Skills
 
 Each skill carries its own `references/`, `assets/` and — for `manage-repo-knowledge-base` — `scripts/`, and
 reads them by a path relative to its own directory, so an installed copy works on any host. The table above
-names each skill as most hosts address it; Muse lists it bare and dsh as `pdd-<skill>`, and the dsh copy's
-own cross-skill references use that form.
+names each skill as most hosts address it; Muse and Pi list it bare and dsh as `pdd-<skill>`, and the dsh
+copy's own cross-skill references use that form.
 
 What a skill deliberately does not do:
 
@@ -250,7 +279,8 @@ What a skill deliberately does not do:
 
 - Any one of the hosts above. Hermes Agent needs plugin support (`hermes plugins doctor .` should pass);
   Claude Code, Codex, Grok Build and Muse install the package with the commands shown under **Install**;
-  Google Antigravity installs the repo root as a plugin with `agy plugin install`; DeepSeek Harness installs
+  Google Antigravity installs the repo root as a plugin with `agy plugin install`; Pi installs the repo root
+  as a package with `pi install` and reads the canonical `skills/` tree directly; DeepSeek Harness installs
   the repo root as a bundle with `dsh plugin add`. dsh is a developer preview whose pre-release families move:
   this bundle declares `dsh.engines.dsh: >=0.1.5-rc.2`, and `npm view @deepseek-ai/dsh version` reports a
   stale `latest` — the current family is on the `next` tag.
@@ -277,7 +307,7 @@ What a skill deliberately does not do:
 ```
 plugin.yaml                 Hermes manifest (name: pdd, version)
 __init__.py                 thin Hermes adapter over core/skills.py: register(ctx) per skill directory
-package.json                dsh bundle manifest: dsh.bundle -> ./dsh/cordis.patch.yml, version stamped
+package.json                Pi package + dsh bundle manifest: pi.skills -> ./skills, dsh.bundle -> ./dsh/cordis.patch.yml, version stamped
 .antigravity-plugin/
   plugin.json               native Antigravity manifest (takes precedence over a root plugin.json)
 rules/
@@ -288,7 +318,7 @@ mcp_config.json             read-only skill-catalog MCP server, launched with py
 hooks.json                  SessionStart pdd-integrity hook (health record under ${PLUGIN_DATA})
 core/                       host-neutral shared code
   skills.py                 skill discovery + frontmatter parsing
-  build.py                  mirror/version logic behind scripts/build-agent-plugin.py
+  build.py                  mirror/version logic and Pi package validation behind scripts/build-agent-plugin.py
   antigravity.py            offline Antigravity surface validator
   mcp_server.py             dependency-free stdio MCP catalog
   hooks.py                  SessionStart integrity check
@@ -315,7 +345,7 @@ dsh/
   index.js                  thin dsh adapter over core/dsh_provider.mjs: pdd-<name> at rank 600
 dsh-skills/                 generated copy of skills/ for dsh — pdd-<name> addresses, dsh tool names
 scripts/
-  build-agent-plugin.py     thin adapter over core/build.py: mirror, stamp versions, --check mode
+  build-agent-plugin.py     thin adapter over core/build.py: mirror, stamp versions, validate Pi package, --check mode
   validate-antigravity.py   offline check of the Antigravity manifest and components
   antigravity_session_start.py  SessionStart adapter over core/hooks.py
   verify-dsh-install.mjs    stage A provider check, stage B live dsh catalog over the skills/list RPC
@@ -326,10 +356,11 @@ docs/                       retro reports and the anti-pattern index
 
 `plugin.yaml` version tracks the skill set as a whole and is the single source of truth: the sync script
 stamps it into `plugins/pdd/plugin.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`,
-`.muse-plugin/plugin.json`, `.antigravity-plugin/plugin.json` and `package.json`, and `--check` fails when one
-drifts. Each `SKILL.md` carries its own version in frontmatter; they move independently when a single skill
-changes, and `plugin.yaml` moves when the set does — major when a skill is removed or renamed, because a
-saved `skill_view("pdd:plan")` must stop resolving rather than resolve to something else.
+`.muse-plugin/plugin.json`, `.antigravity-plugin/plugin.json` and `package.json` (shared by Pi and dsh), and
+`--check` fails when one drifts. Each `SKILL.md` carries its own version in frontmatter; they move
+independently when a single skill changes, and `plugin.yaml` moves when the set does — major when a skill is
+removed or renamed, because a saved `skill_view("pdd:plan")` must stop resolving rather than resolve to
+something else.
 
 ## Licence
 

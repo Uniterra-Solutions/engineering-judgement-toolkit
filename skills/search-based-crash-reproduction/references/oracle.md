@@ -2,6 +2,14 @@
 
 The assertion is the foundation of this skill. If it is wrong, every step after it will "succeed", because you will find a path that really reaches the failure point and then treat it as the cause of this bug.
 
+## Write the assertion first
+
+**One, state it from the result.** The assertion reads what the caller can get: return value, exception, status code and written bytes. An assertion that reads internal state writes the guessed mechanism into the premise: it proves "this path exists", not "this result exists".
+
+**Two, build the negative control now.** Another bug's stack trace, another revert path, or the same symptom on another code path can serve. A control built afterwards only confirms what you already believe.
+
+**Three, check both red and green.** An assertion that only passes on the green commit may just mean "no exception"; one that only holds on the red commit may mistake the bug's message for the specification.
+
 ## What the assertion reads
 
 It reads only what the caller can get:
@@ -30,6 +38,18 @@ The fingerprint is the part of the assertion that "counts as reproduced", and **
 | Assert id | yes | the literal value inside the assertion itself |
 
 **When the message contains a path, time or address, do not compare the whole string**: it fails on another machine or timezone, and that is fragility, not reproduction. Use a regex to swallow variable segments; what remains is the fingerprint.
+
+## Three strength levels
+
+There are three strength levels; first recognise which one you need:
+
+| Level | What it establishes | When to use |
+| --- | --- | --- |
+| 1 | the same result: type, message and status code | the minimum for reproduction |
+| 2 | the same failure point: `site`'s `file:line` | when pinning, because messages change but locations do not wander |
+| 3 | the same mechanism: the same missing guard | the regression test after the fix |
+
+A level 3 assertion already contains the mechanism, so it can only be written after the condition chain exists, not as the starting point of the search.
 
 ## Three practical traps on the strength ladder
 

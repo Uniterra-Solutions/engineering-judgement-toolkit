@@ -53,21 +53,6 @@ A condition chain is usually underdetermined, because there are more degrees of 
 3. **Finally solve the coupled one**: e.g. for "the time difference must be less than X", freeze the clock rather than constructing a real delay.
 4. **Verify immediately after solving**: feed the input into the assertion; if it does not hold, some row of the condition chain is wrong—go back and fix that row, do not add more inputs to force it.
 
-## What to do when irreversible
-
-Three fallbacks, in order:
-
-- **Divide and conquer**: split the condition chain into reversible and irreversible segments; solve the reversible segment into concrete values first, so the irreversible space becomes much smaller (e.g. the hash input has only one undecided field left).
-- **Use an equivalent condition**: for the irreversible segment, use a representative of the equivalence class. A hash need not be inverted, because if the guard compares "the first 4 bytes equal some value", those 4 bytes are an enumerable space.
-- **Guided search**: treat the condition chain as fitness—how many guards were passed, how far from the failure point. This is when space declaration, seed and budget are needed, and try three seeds before increasing budget, because narrow spaces and flat fitness both look like "needs more runs".
-
-## Reachability
-
-Satisfiability is not reachability: all conditions hold but the path cannot be walked, because an earlier guard excluded it.
-
-- **With a state machine, search the state graph directly**: enumerate `(state, event)` and BFS from the initial state to the failing state; that gives the shortest event sequence and is far more reliable than "try a few times".
-- **Without a state machine, use the call graph**: BFS from entry points to the call path of the failure point; unreachable means dead code or blocked by a guard.
-- **Unreachability has two conclusions**: either that state does not exist at all (the defect is elsewhere), or the guard blocking it is the defect, because it allows a state that should not be allowed.
 
 ## Commonly missed guards
 

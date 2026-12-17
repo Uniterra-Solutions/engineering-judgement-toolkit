@@ -332,11 +332,15 @@ core/                       host-neutral shared code
   hooks.py                  SessionStart integrity check
   dsh_provider.mjs          dsh provider implementation
 skills/                     the only copy of the content, one directory per skill
-  architecture-design-methodology/  SKILL.md + references/ (kernel, data, components, plugins, host, testing)
-  manage-repo-knowledge-base/       SKILL.md + assets/ + references/ + scripts/ (branch maps)
-  search-based-crash-reproduction/  SKILL.md + assets/ + references/ (oracle, constraints)
-  algorithmic-optimize-methodology/ SKILL.md + references/ (complexity, structures, measure)
-  explain-to-non-technician/        SKILL.md
+  architecture-design-methodology/  SKILL.md + references/ (glossary, layers, elements, essential-accidental,
+                                    principles, authority, kernel, data, components, plugins, host, testing)
+  manage-repo-knowledge-base/       SKILL.md + assets/ + references/ (tooling, incremental, table-format,
+                                    branches, diagrams, diagram-templates, pitfalls, checklist) + scripts/
+  search-based-crash-reproduction/  SKILL.md + assets/ + references/ (oracle, reversal, search-fallback,
+                                    reachability, pitfalls, checklist)
+  algorithmic-optimize-methodology/ SKILL.md + references/ (complexity, structures, techniques, measure,
+                                    pitfalls, checklist)
+  explain-to-non-technician/        SKILL.md + references/ (world, word-choice, pitfalls, checklist)
 .claude-plugin/
   marketplace.json          marketplace index read by Claude Code, Codex and Muse
 .grok-plugin/

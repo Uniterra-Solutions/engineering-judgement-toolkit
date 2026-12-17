@@ -49,7 +49,7 @@ When filling "branch" and "example", first recognise which kind it is; the wordi
 
 ## Three purity values decide how certain you can be
 
-The script writes one value in `notes`, and it limits **how far this row can be asserted**, not whether the row is good or bad.
+The script writes one value in `notes`, and it limits **how far this row can be asserted**, not whether the row is good or bad. The three `notes` values are static judgements about what the condition directly reads, and do not mean every data source has been traced.
 
 | Value | Meaning | How you should write |
 | --- | --- | --- |

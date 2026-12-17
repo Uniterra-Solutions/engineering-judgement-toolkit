@@ -51,103 +51,31 @@ Deliver four artefacts:
 
 This order is not a preference; it is economics: the gain from order reduction grows with n, the gain from constant reduction is fixed, and the gain from movement reduction depends on distance. So if n will grow, reduce order first; once n hits its ceiling, talk about constants.
 
-## Technique catalogue
+## Fast path
 
-### Reduce order
+1. **Measure before touching code**: fix the scale parameter and take a scale curve at n and 4n, with a negative control; see `references/measure.md`. Check whether waiting, not computing, dominates before picking a line.
+2. **Pick the line and name the technique** from the catalogue in `references/techniques.md`; use `references/complexity.md` for order reduction, `references/structures.md` for constants and layout. If a picked technique's condition does not hold, it will fail—choose another.
+3. **Change one structure at a time**, keep correctness as a proof, and reconcile where the cost moved.
+4. **Measure again** on the same machine and input, and report the new curve and the reconciled axes.
 
-| Technique | When it holds | When it fails |
-| --- | --- | --- |
-| **An index instead of a scan**: hash table, B-tree, inverted index | Queries outnumber inserts, and keys are comparable or hashable | Every query uses a different key and only once, because building the index costs more than scanning |
-| **Sorting buys structure**: sort first, then use two pointers or binary search | Data is already sorted, or the sort pays off repeatedly | Only one query |
-| **Sliding window or two pointers** instead of a double loop | The condition is monotone over the interval: adding an element only makes it harder to satisfy | The condition is not monotone; sliding needs undo, or use a segment tree |
-| **Prefix sum or prefix product** | Many range queries and no updates | There are updates; use a Fenwick tree or segment tree |
-| **Segment tree or Fenwick** | Range queries and point updates interleave | Only a few queries; a direct scan is enough |
-| **Difference array** | Many range additions, evaluated once at the end | Queries are needed in between |
-| **Monotonic stack or monotonic queue** | Finding the "next greater" or a sliding-window extremum | Arbitrary ranges are needed; use a sparse table |
-| **Coordinate compression** | The value domain is huge but only a few distinct values exist | The value domain is already small |
-| **Divide and conquer** (merge sort, CDQ, quickselect) | The problem splits into non-overlapping subproblems and merging is cheap | Merging costs more than computing |
-| **DP with memoization** | Subproblems repeat and can be derived from solved subproblems | State space is the same order as the input, so nothing is saved |
-| **Greedy with sorting** (interval scheduling, Huffman) | Exchange argument or optimal substructure can be proved | Greedy cannot find the global optimum; use DP or LP |
-| **Union-find** | Dynamic connectivity, offline merging | Splits are needed, i.e. operations are not reversible |
+## Reference routing
 
-### Amortization and preprocessing
-
-| Technique | Condition | Cost |
-| --- | --- | --- |
-| **Precomputation** (build a table, scan once in advance) | The same data is queried many times | Cold start is slower, memory rises |
-| **Memoization** | Pure function, finite parameter domain, high repeat rate | Cache invalidation and memory growth, and an impure function returns wrong answers |
-| **Incremental update** | Input changes only slightly | Needs an extra aggregate structure, which easily drifts from the real state |
-| **Lazy evaluation** | Most results are never used | Harder to debug, peak memory unpredictable |
-| **Amortized analysis** (dynamic array, O(1) amortized) | An expensive operation "pays off" later cheap operations | A single worst case is still expensive, so it does not apply under a latency cap |
-
-### Data structures and layout
-
-| Technique | When to use | Trap |
-| --- | --- | --- |
-| **Contiguous array instead of linked list** | Traversal outnumbers insertion | Insertion in the middle gets expensive; use a gap buffer or chunking |
-| **AoS versus SoA** | SoA when scanning only a few fields; AoS when using whole records together | Cross-field queries pull in more cache lines |
-| **Open addressing versus chaining** | High load factor, many queries | Deletion needs tombstones |
-| **Bitset** | Dense booleans and set operations | Wasteful when sparse; use a Roaring bitmap |
-| **Arena or slab allocation** | Many small objects with the same lifetime | Growth requires relocation, invalidating pointers |
-| **Ring buffer** | Bounded stream and log | Overwrites must handle the reader |
-| **Structured sort key** (compress several comparisons into one) | Comparison is expensive, e.g. strings and composite objects | Needs extra space |
-
-### Narrow the input domain and prune
-
-- **Sparse representation**: when most entries are zero, store only the non-zero part, e.g. CSR and sparse vectors.
-- **Quantization and bit packing**: replace floats with integer or fixed-point domains, and use just enough bit width (`u8` rather than `usize`).
-- **Branch and bound**: with a computable lower bound, prune the whole subtree.
-- **Early exit**: return on a hit, but first confirm the semantics allow it and that it does not change observable results.
-- **Approximation**: sampling, Bloom filter, LSH, HyperLogLog all trade cost for an error bound, so the error bound and the distribution where it fails must be written down.
-
-### Parallelism and vectorization
-
-| Technique | Condition | Failure condition |
-| --- | --- | --- |
-| **Divide and conquer or map-reduce** | Subtasks are independent and merging is cheap | Global dependency, or merging costs more than computing |
-| **Pipeline** | Stages can overlap | Uneven stage lengths, because the slowest stage sets throughput |
-| **SIMD or automatic vectorization** | Data is contiguous, no branches, no cross-element dependency | Gathers, branches, or uncertain aliasing |
-| **Branchless style** | Branches are hard to predict, e.g. random conditions | Slower when branches are highly predictable |
-| **Avoid false sharing** | Multiple threads write different variables | Excessive padding wastes memory |
-
-**Parallelism does not change complexity.** Running an `O(n²)` algorithm on 16 cores is still `O(n²)`; only the constant is divided by 16 and the slope is unchanged, so it returns to square one once n grows.
-
-## Three detail files
-
-- **`references/complexity.md`**: how to recognise the real scale parameter, measure order with two and four points, the four sources of `O(n²)` and how to replace each, amortized versus worst case, the three conditions for DP, pruning, error bounds for approximation algorithms, and when not to reduce order.
-- **`references/structures.md`**: how to reduce constants—cache levels and the 64-byte cache line, pointer chasing, AoS and SoA, allocation and arenas, the three knobs of a hash table, bitsets and compressed representations, and the shapes that make automatic vectorization succeed.
-- **`references/measure.md`**: making "faster" checkable—scale curves, finding the hotspot (including looking one layer down), statistics and negative controls, separating waiting from computing, seven false victories, and the table of where the cost moved.
-
-## Measurement and proof
-
-- **A curve needs at least two points**: n and 4n. Time multiplied by 2 is linear, by 4 is `n log n` or linear with a changing constant, by 16 is quadratic. A single-point measurement only answers "how fast is it now".
-- **Same machine, same input, warmup, median**: the first run includes loading and JIT, and the mean is dragged by the tail.
-- **Negative control**: run the same code twice and see how large the variation is; if the variation exceeds the effect you want to detect, the measurement is invalid.
-- **Look at the worst case**: fast on average does not mean fast at p99; with a skewed data distribution, the average is only self-comfort.
-- **Report the curve, not the speedup**: "2.3 times faster" can become "4 times slower" after n grows tenfold.
-- **Reconcile every axis**: latency, throughput, memory, number of I/O operations and correctness. If a win on one axis is paid for on another, write that down.
-
-## Criteria
-
-- Can you name the new cost function? If not, you only measured a number.
-- What is the scale parameter, and how large will it grow?
-- What is the worst case for this technique, and can that case occur?
-- How is correctness proved? Where is the error bound for an approximation algorithm?
-- Where did the cost move: time for space, CPU for I/O, or latency for throughput?
-- Is the hotspot really on this path?
-
-## Must not do
-
-| Must not do | Reason |
+| Read | When |
 | --- | --- |
-| Claim speed without measuring | When the change is the same order as noise, "faster" is just regression to the mean |
-| Measure a single size point | It cannot distinguish a replaced curve from a shaved constant |
-| Hide the tail behind an average | p99 is the user's experience; the average is for slides |
-| Call it "optimization" while moving the cost elsewhere | Trading memory for time is still a trade; say who pays |
-| Work outside the hotspot | It reads as diligent but has no effect on total cost |
-| Mask an algorithmic problem with parallelism | The slope is unchanged, so it returns to square one once cores are exhausted |
-| Use a cache without an invalidation condition | A cache is the optimization most likely to produce wrong answers |
-| Tune the constant of an `O(n²)` algorithm until it runs | That is deferred payment, not payment |
+| `references/complexity.md` | When reducing order or choosing DP, pruning or approximation: scale parameter, order detection, `O(n²)` sources, amortized vs worst case, DP, pruning, approximation bounds and when not to reduce order. |
+| `references/structures.md` | When reducing constants: cache levels, pointer chasing, AoS/SoA, allocation, hash-table knobs, bitsets, SIMD-friendly shapes and layout cases to leave alone. |
+| `references/techniques.md` | When choosing a technique: order-reduction, amortization/preprocessing, data-structure/layout, domain-pruning and parallelism techniques with when each holds and fails. |
+| `references/measure.md` | Before and after each change: scale curves, hotspot, statistics, negative control, waiting vs computing, false victories, reconciliation and regression detection. |
+| `references/pitfalls.md` | Before making or reporting a change: prohibited shortcuts and why each invalidates the claim. |
+| `references/checklist.md` | Before handing over the result: overall criteria and final self-check. |
+
+## Hard invariants
+
+- Never claim speed without measuring, measure a single size point, hide the tail behind an average, or work outside the hotspot.
+- Never mask an algorithmic problem with parallelism, use a cache without an invalidation condition, or tune the constant of an `O(n²)` algorithm.
+- Never call moving the cost elsewhere "optimization" without saying who pays.
+
+Full table and reasons: `references/pitfalls.md`.
 
 ## Five special cases
 
@@ -156,12 +84,3 @@ This order is not a preference; it is economics: the gain from order reduction g
 - **Exact results are required**: approximation does not apply unless the error bound can be proved and the error falls within tolerance.
 - **The compiler has already optimized**: manual unrolling and manual vectorization often do nothing; look at the assembly the compiler produced before touching anything.
 - **The data distribution is unknown**: measure once with production samples or a worst-case distribution, otherwise you optimize synthetic input.
-
-## Self-check
-
-- A scale curve with at least two points, both before and after the change.
-- Every change can name its technique and its new cost function.
-- A negative control was done and the variation is smaller than the gain.
-- The worst case (worst input or worst distribution) was measured or is at least bounded.
-- The costs in memory, I/O and parallelism are written down.
-- Correctness rests on tests, invariants, or an error bound.

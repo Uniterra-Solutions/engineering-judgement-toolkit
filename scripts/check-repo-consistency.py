@@ -9,7 +9,9 @@ Covers what the mirror build does not:
 - no Chinese prose remains in canonical skills or other repository targets (one intentional
   Unicode comment fixture in tests/test_branch_map.py is exempted);
 - stale names/namespaces from the pre-rename identity do not appear in tracked files;
-- the portable package LICENSE matches the root LICENSE.
+- the portable package LICENSE matches the root LICENSE;
+- every canonical skill Markdown relative link and every `references/...` or `assets/...`
+  path resolves, and every `references/*.md` file is routed from its `SKILL.md`.
 
 Run with PyYAML available, e.g.:
 
@@ -34,6 +36,9 @@ STALE_TOKENS = [
     ("old full name", "Proposition" + "-Driven"),
 ]
 UNICODE_FIXTURE_RE = re.compile(r"// [^ ]* Fake => \{ Ghost => Bad \}")
+MARKDOWN_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+SKILL_ASSET_REF_RE = re.compile(r"(?<![\w./-])((?:references|assets)/[A-Za-z0-9._/-]+\.(?:md|json|py|txt))")
+EXTERNAL_LINK_PREFIXES = ("http://", "https://", "mailto:", "#", "/")
 
 
 def tracked_files() -> list[Path]:
@@ -183,6 +188,59 @@ def check_skills(problems: list[str]) -> None:
                         )
 
 
+def check_links(files: list[Path], problems: list[str]) -> None:
+    """Every relative Markdown link and references/assets path in canonical skill Markdown resolves."""
+    skills_dir = ROOT / "skills"
+    skill_markdown = [path for path in files if skills_dir in path.parents and path.suffix == ".md"]
+    for path in skill_markdown:
+        parts = path.relative_to(skills_dir).parts
+        if not parts:
+            continue
+        skill_root = skills_dir / parts[0]
+        relative = path.relative_to(ROOT)
+        text = read_text(path)
+        if text is None:
+            continue
+        in_fence = False
+        for number, line in enumerate(text.splitlines(), 1):
+            stripped = line.lstrip()
+            if stripped.startswith("```") or stripped.startswith("~~~"):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            targets: list[tuple[str, Path]] = []
+            for match in MARKDOWN_LINK_RE.finditer(line):
+                target = match.group(1).strip().strip("<>").split()[0] if match.group(1).strip() else ""
+                if not target or target.startswith(EXTERNAL_LINK_PREFIXES):
+                    continue
+                clean = target.split("#", 1)[0]
+                if not clean:
+                    continue
+                base = skill_root if clean.startswith(("references/", "assets/")) else path.parent
+                targets.append((target, base / clean))
+            for match in SKILL_ASSET_REF_RE.finditer(line):
+                target = match.group(1)
+                targets.append((target, skill_root / target))
+            for target, resolved in targets:
+                try:
+                    resolved.relative_to(skill_root.resolve())
+                except ValueError:
+                    problems.append(f"{relative}:{number}: link {target!r} escapes skills/{skill_root.name}")
+                    continue
+                if not resolved.exists():
+                    problems.append(f"{relative}:{number}: dead link {target!r}")
+    for skill_dir in sorted(path for path in skills_dir.iterdir() if path.is_dir()):
+        skill_md = skill_dir / "SKILL.md"
+        if not skill_md.is_file():
+            continue
+        text = read_text(skill_md) or ""
+        for ref in sorted((skill_dir / "references").glob("*.md")):
+            target = f"references/{ref.name}"
+            if target not in text:
+                problems.append(f"skills/{skill_dir.name}/SKILL.md: does not route to {target}")
+
+
 def check_language(files: list[Path], problems: list[str]) -> None:
     for path in files:
         relative = path.relative_to(ROOT)
@@ -231,13 +289,14 @@ def main() -> int:
     check_json_yaml(files, problems)
     check_versions(problems)
     check_skills(problems)
+    check_links(files, problems)
     check_language(files, problems)
     check_stale_names(files, problems)
     if problems:
         print("\n".join(dict.fromkeys(problems)))
         return 1
     print(
-        f"ok: {len(files)} tracked files parse, versions agree, {len(list((ROOT / 'skills').glob('*/SKILL.md')))} skills valid, no stale names or CJK prose"
+        f"ok: {len(files)} tracked files parse, versions agree, {len(list((ROOT / 'skills').glob('*/SKILL.md')))} skills valid, no dead skill links, no stale names or CJK prose"
     )
     return 0
 

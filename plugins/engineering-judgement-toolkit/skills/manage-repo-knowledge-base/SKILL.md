@@ -45,6 +45,7 @@ Confirm three things before starting.
 - Only rows whose intent can be stated stay; for `impure` rows, `notes` must name the missing owner rather than present the input as deciding the branch.
 - Touch only content inside the `study` block; do not touch hand-written content outside it, and do not fix code in passing.
 - Accept mermaid only after rendering it; lint is not render.
+- Full prohibited-edit table and reasons: `references/pitfalls.md`.
 
 ## Reference routing
 
@@ -59,12 +60,6 @@ Confirm three things before starting.
 | `references/pitfalls.md` | Before editing `AGENTS.md`: the prohibited edits and why each breaks the next comparison or the table. |
 | `references/checklist.md` | Before handing over the map: the final self-check list. |
 | `assets/AGENTS.template.md` | When creating a unit's `AGENTS.md` for the first time: section names and the initial table/diagram shape. |
-
-## Hard invariants
-
-- The script owns `id`, `site`, trigger, `branch-map` and `retired`; the agent never hand-edits, renumbers, or pastes script stdout into `AGENTS.md`.
-- Only rows whose intent can be stated stay; for `impure` rows, `notes` names the missing owner. Touch only content inside the `study` block, do not fix code in passing, and accept mermaid only after rendering it.
-- Full prohibited-edit table and reasons: `references/pitfalls.md`.
 
 ## Acceptance
 

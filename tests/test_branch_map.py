@@ -148,7 +148,7 @@ if (ready) run();''')
 <!-- study:begin -->
 ## Branches
 
-| id | 分支 | 行為（可觀察） | 觸發（引用） | site | 例子 | notes |
+| id | branch | behaviour (observable) | trigger (citation) | site | example | notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | `B05` | a | `a\|b` | `a` | `index.ts:2` | a | pure cross: other |
 

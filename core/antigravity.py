@@ -2,9 +2,9 @@
 
 The native manifest lives at ``.antigravity-plugin/plugin.json``; the components it
 turns on live at the repository root: ``skills/``, ``mcp_config.json``,
-``hooks.json``, ``agents/`` and ``rules/``. Antigravity ignores unknown manifest
-keys today, but ``agy plugin validate --strict`` reports them, so this module fails
-on them too.
+``hooks.json``, ``rules/`` and the optional ``agents/`` directory. Antigravity
+ignores unknown manifest keys today, but ``agy plugin validate --strict`` reports
+them, so this module fails on them too.
 """
 
 from __future__ import annotations
@@ -183,8 +183,7 @@ def validate_manifest(root: Path, problems: list[str]) -> None:
 def validate_agents(root: Path, problems: list[str]) -> None:
     agents_dir = root / "agents"
     if not agents_dir.is_dir():
-        problems.append("missing agents/ directory")
-        return
+        return  # agents/ is optional; the toolkit ships without a bundled role
     paths = sorted(agents_dir.glob("*.md"))
     if not paths:
         problems.append("agents/ has no *.md role")
@@ -399,7 +398,7 @@ def main() -> int:
     if problems:
         print("\n".join(problems))
         return 1
-    print("ok: Antigravity manifest, skills, agents, rules, hooks and MCP config are valid")
+    print("ok: Antigravity manifest, skills, rules, hooks and MCP config are valid")
     return 0
 
 

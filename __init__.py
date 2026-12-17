@@ -1,4 +1,4 @@
-"""The Hermes plugin face: registers the bundled `pdd:<name>` skills from the repo's own `skills/` tree.
+"""The Hermes plugin face: registers the bundled `engineering-judgement-toolkit:<name>` skills from the repo's own `skills/` tree.
 
 Why it exists: Hermes discovers plugins by `plugin.yaml` and calls `register(ctx)`, and
 this is the adapter that turns one directory per skill into `ctx.register_skill()` calls.
@@ -24,7 +24,9 @@ from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parent
 _SKILLS = _ROOT / "skills"
-_spec = importlib.util.spec_from_file_location("_pdd_core_skills", _ROOT / "core" / "skills.py")
+_spec = importlib.util.spec_from_file_location(
+    "_engineering_judgement_toolkit_core_skills", _ROOT / "core" / "skills.py"
+)
 if _spec is None or _spec.loader is None:
     raise ImportError(f"cannot load {_ROOT / 'core' / 'skills.py'}")
 _core = importlib.util.module_from_spec(_spec)

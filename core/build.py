@@ -1,11 +1,12 @@
-"""Mirror skills/ into the portable plugin at plugins/pdd/ and the dsh bundle at dsh-skills/.
+"""Mirror skills/ into the portable plugin at plugins/engineering-judgement-toolkit/ and the dsh bundle at dsh-skills/.
 
 The Hermes plugin (plugin.yaml + __init__.py) and the Pi package (`pi.skills` -> ./skills) keep reading
-skills/ at the repo root; this module copies that tree into plugins/pdd/skills/ so one folder is installable
-by Claude Code, Codex, Grok and Muse, and into dsh-skills/ in the shape DeepSeek Harness registers: the same
-skills addressed as `pdd-<name>`, with the host tool names dsh actually ships. It also validates the
-Antigravity surface and the Pi package manifest, and stamps the single-source version into every manifest,
-including `.antigravity-plugin/plugin.json`.
+skills/ at the repo root; this module copies that tree into plugins/engineering-judgement-toolkit/skills/ so
+one folder is installable by Claude Code, Codex, Grok and Muse, and into dsh-skills/ in the shape DeepSeek
+Harness registers: the same skills addressed as `engineering-judgement-toolkit-<name>`, with the host tool
+names dsh actually ships. It also validates the Antigravity surface and the Pi package manifest, and stamps
+the single-source version into every manifest, including `.antigravity-plugin/plugin.json` and the plugin
+entries of both marketplace indexes.
 
 scripts/build-agent-plugin.py is a thin adapter over this module:
 
@@ -23,29 +24,39 @@ from core.skills import split_frontmatter
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "skills"
-PLUGIN = ROOT / "plugins" / "pdd"
+PLUGIN = ROOT / "plugins" / "engineering-judgement-toolkit"
 DSH = ROOT / "dsh-skills"
 PACKAGE = ROOT / "package.json"
 ANTIGRAVITY = ROOT / ".antigravity-plugin" / "plugin.json"
 MUSE = PLUGIN / ".muse-plugin" / "plugin.json"
+PLUGIN_LICENSE = PLUGIN / "LICENSE"
+ROOT_LICENSE = ROOT / "LICENSE"
+MARKETPLACES = [
+    ROOT / ".claude-plugin" / "marketplace.json",
+    ROOT / ".grok-plugin" / "marketplace.json",
+]
 SKILLS = sorted(p.parent.name for p in SRC.glob("*/SKILL.md"))
 MANIFESTS = [PLUGIN / "plugin.json", PLUGIN / ".claude-plugin" / "plugin.json",
              PLUGIN / ".codex-plugin" / "plugin.json", MUSE, ANTIGRAVITY]
 IGNORE = {"__pycache__", ".DS_Store"}
 
-# How the dsh mirror differs from the canonical tree. dsh names skills `pdd-<name>` (its registry rejects a
-# colon in a skill name) and ships `skill` / `subagent` / `read` / `grep` where Hermes has `skill_view` /
-# `delegate_task` / `read_file` / `search_files`. A required rule must match at least once, so a rewrite
-# that stops applying fails the build instead of shipping a dsh skill that names a tool dsh does not have.
-# The Hermes tool names below are optional: the skills state context and outcomes rather than tool calls, so
-# a rule fires only where a reference still writes one out, and no skill has to name a tool to keep it alive.
+# How the dsh mirror differs from the canonical tree. dsh names skills
+# `engineering-judgement-toolkit-<name>` (its registry rejects a colon in a skill name) and ships
+# `skill` / `subagent` / `read` / `grep` where Hermes has `skill_view` /
+# `delegate_task` / `read_file` / `search_files`. A required rule must match at least once, so a
+# rewrite that stops applying fails the build instead of shipping a dsh skill that names a tool dsh
+# does not have. The Hermes tool names below are optional: the skills state context and outcomes
+# rather than tool calls, so a rule fires only where a reference still writes one out, and no skill
+# has to name a tool to keep it alive.
 DSH_REWRITES = [
-    # `skill_view("pdd:x", "references/y.md")`  ->  `skill("pdd-x")`, then read `references/y.md`
-    (re.compile(r'`skill_view\("pdd:([a-z-]+)", "([^"]+)"\)`'), r'`skill("pdd-\1")`, then read `\2`', False),
+    # `skill_view("engineering-judgement-toolkit:x", "references/y.md")`
+    #   ->  `skill("engineering-judgement-toolkit-x")`, then read `references/y.md`
+    (re.compile(r'`skill_view\("engineering-judgement-toolkit:([a-z-]+)", "([^"]+)"\)`'),
+     r'`skill("engineering-judgement-toolkit-\1")`, then read `\2`', False),
     # any remaining skill_view(...) form: dsh's tool is `skill`
     (re.compile(r"skill_view\("), "skill(", False),
-    (re.compile(r"`pdd:` prefix"), "`pdd-` prefix", False),
-    (re.compile(r"pdd:([a-z-]+)"), r"pdd-\1", True),
+    (re.compile(r"engineering-judgement-toolkit:([a-z-]+)"),
+     r"engineering-judgement-toolkit-\1", True),
     (re.compile(r"\bdelegate_task\b"), "subagent", False),
     (re.compile(r"\bread_file\b"), "read", False),
     (re.compile(r"\bsearch_files\b"), "grep", False),
@@ -180,9 +191,16 @@ def sync() -> None:
     manifest = json.loads(MUSE.read_text())
     manifest["capabilities"]["skills"] = [{"id": s, "path": f"skills/{s}/SKILL.md"} for s in SKILLS]
     MUSE.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+    for path in MARKETPLACES:
+        marketplace = json.loads(path.read_text())
+        for entry in marketplace.get("plugins", []):
+            if isinstance(entry, dict):
+                entry["version"] = version()
+        path.write_text(json.dumps(marketplace, indent=2, ensure_ascii=False) + "\n")
     package = json.loads(PACKAGE.read_text())
     package["version"] = version()
     PACKAGE.write_text(json.dumps(package, indent=2, ensure_ascii=False) + "\n")
+    PLUGIN_LICENSE.write_text(ROOT_LICENSE.read_text())
     package_problems = pi_problems()
     if package_problems:
         raise SystemExit("invalid Pi/dsh package.json:\n" + "\n".join(package_problems))
@@ -208,7 +226,7 @@ def check_problems(root: Path | None = None) -> list[str]:
     for skill in SKILLS:
         src, dst = SRC / skill, PLUGIN / "skills" / skill
         if not dst.exists():
-            problems.append(f"missing plugins/pdd/skills/{skill}")
+            problems.append(f"missing plugins/engineering-judgement-toolkit/skills/{skill}")
             continue
         cmp = filecmp.dircmp(src, dst)
         if cmp.diff_files or cmp.left_only or cmp.right_only:
@@ -219,6 +237,16 @@ def check_problems(root: Path | None = None) -> list[str]:
     for manifest in MANIFESTS + [PACKAGE]:
         if json.loads(manifest.read_text()).get("version") != version():
             problems.append(f"version drift in {manifest.relative_to(ROOT)}")
+    for path in MARKETPLACES:
+        marketplace = json.loads(path.read_text())
+        entries = marketplace.get("plugins", [])
+        if not entries:
+            problems.append(f"no plugin entries in {path.relative_to(ROOT)}")
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("version") != version():
+                problems.append(f"version drift in {path.relative_to(ROOT)} plugin entry")
+    if not PLUGIN_LICENSE.is_file() or PLUGIN_LICENSE.read_bytes() != ROOT_LICENSE.read_bytes():
+        problems.append("plugins/engineering-judgement-toolkit/LICENSE differs from root LICENSE")
     problems.extend(pi_problems(root))
 
     tree, hits, leftovers = dsh_tree()
@@ -244,7 +272,7 @@ def check_problems(root: Path | None = None) -> list[str]:
 def check() -> int:
     problems = check_problems()
     print("\n".join(problems) if problems
-          else f"ok: {len(SKILLS)} skills mirrored to plugins/pdd and dsh-skills; Pi package reads {PI_SKILLS_ENTRY}")
+          else f"ok: {len(SKILLS)} skills mirrored to plugins/engineering-judgement-toolkit and dsh-skills; Pi package reads {PI_SKILLS_ENTRY}")
     return 1 if problems else 0
 
 
@@ -253,5 +281,5 @@ def main(argv: list[str] | None = None) -> int:
     if "--check" in argv:
         return check()
     sync()
-    print(f"synced {len(SKILLS)} skills into plugins/pdd and dsh-skills (version {version()})")
+    print(f"synced {len(SKILLS)} skills into plugins/engineering-judgement-toolkit and dsh-skills (version {version()})")
     return 0

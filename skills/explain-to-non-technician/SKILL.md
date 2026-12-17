@@ -1,118 +1,117 @@
 ---
 name: explain-to-non-technician
-description: "把一個設計方案翻譯成非技術讀者能用的話：他讀完能用自己的話複述、預測具體情境、指出代價，並在未決問題上做決定。當要把自己的設計方案講給不懂技術的用戶聽、而他需要用這份理解去做決定時使用。"
-version: 2.1.0
-author: Tsz Kin Lai (LaiTszKin), Hermes Agent
+description: "Translate a design into language a non-technical reader can act on: after reading it they can restate it in their own words, predict concrete situations, point out the costs, and decide open questions. Use when explaining your design to a user who does not work in software and needs that understanding to make a decision."
 license: MIT
-platforms: [linux, macos, windows]
+compatibility: "Cross-platform (Linux, macOS, Windows); requires only an Agent Skills-compatible host."
 metadata:
-  hermes:
-    tags: [communication, explanation, metaphor, design]
-    related_skills: [architecture-design-methodology]
+  author: "Tsz Kin Lai (LaiTszKin), Hermes Agent"
+  version: "2.1.0"
+  tags: "communication, explanation, metaphor, design"
+  related-skills: "architecture-design-methodology"
 ---
 
-# 向非技術讀者解釋設計方案
+# Explaining a Design to a Non-Technical Reader
 
-翻譯不是降級：內容不減，只是把語言換成他聽得懂的那一種，因為他要拿這份理解去做決定，而不是讀完點頭。
+Translation is not downgrading: the content is not reduced, only the language is changed into one they understand, because they will use this understanding to make a decision, not to nod after reading.
 
-## 先定義會用到的詞
+## Terms used here
 
-- **讀者**：這次要聽解釋的那一個具體的人，而不是「非技術人員」這個類別。
-- **一個世界**：讀者工作裡的一個具體場景，例如帳房、倉庫、廚房或醫院的掛號窗；整篇解釋以它為骨架。
-- **代價**：這個方案換到了什麼、放棄了什麼，以及在什麼情況下會後悔。
+- **reader**: the one specific person who will hear this explanation, not the category "non-technical people".
+- **a world**: one concrete setting in the reader's work, e.g. a bookkeeper's office, a warehouse, a kitchen, or a hospital registration window; the whole explanation uses it as its skeleton.
+- **cost**: what this design bought, what it gave up, and under what conditions they will regret it.
 
 ## Context
 
-動筆之前要先確認三件事。
+Confirm three things before starting.
 
-1. **讀者是誰**：他知道什麼、用哪些詞描述自己的工作，以及讀完之後要做的決定是哪一種——批准、在兩個方案之間選，還是轉述給別人。
-2. **要解釋的是哪一個方案**：用一句話說清它讓什麼成立，以及哪幾部分已經定了、哪幾部分還沒定。
-3. **他不需要知道什麼**：implementation、framework、file 位置與 module 名稱都不進解釋；不是因為他不懂，而是因為它們與他的決定無關。
+1. **Who the reader is**: what they know, which words they use to describe their work, and what kind of decision they will make after reading—approve, choose between two options, or relay it to someone else.
+2. **Which design is being explained**: state in one sentence what it makes hold, and which parts are settled and which are not.
+3. **What they do not need to know**: implementation, frameworks, file locations and module names do not enter the explanation; not because they cannot understand them, but because they are irrelevant to their decision.
 
 ## Goal
 
-要產出的是一段可以直接給他看的解釋，共四段：
+The deliverable is an explanation they can read directly, in four paragraphs:
 
-1. **他的世界會變什麼**：誰能多做什麼、什麼會停止發生、什麼完全不變；寫的是旁觀者看得見的變化。
-2. **為什麼要做**：今天在付什麼代價、誰在付、不做會怎樣；用他的單位——小時、重工、投訴、錢——而不是形容詞。
-3. **我們怎麼做**：在同一個世界裡，誰做哪一段、什麼必須先完成、什麼必須同時發生。
-4. **還要你決定的**：每一件未決的事，連同每個選項對他的差別。
+1. **What changes in their world**: who can do more, what stops happening, what does not change at all; write observable changes visible to a bystander.
+2. **Why do it**: what cost is being paid today, who pays it, what happens if we do nothing; use their units—hours, rework, complaints, money—not adjectives.
+3. **How we do it**: in the same world, who does which part, what must finish first, what must happen at the same time.
+4. **What you still need to decide**: every open question, with how each option differs for them.
 
-**驗收**：他讀完能用自己的話複述、能在兩個選項之間選、能指出至少一個代價，而他接下來問的是「那如果⋯⋯」而不是「什麼是⋯⋯」。
+**Acceptance**: after reading, they can restate it in their own words, choose between two options, point out at least one cost, and their next question is "what if…" rather than "what is…".
 
-## 用四元搭這個世界
+## Building the world with four elements
 
-一個方案的最小描述是四件事，比喻就照這四格去填；四格填得出來，這個世界才站得住。
+The minimal description of a design is four things; fill the metaphor into these four slots; only when all four are filled does the world stand.
 
-| 依序回答 | 在世界裡要找什麼 | 對應方案裡的什麼 |
+| Answer in order | What to find in the world | What it corresponds to in the design |
 | --- | --- | --- |
-| 對象是誰 | 他每天經手的那個東西：一本帳、一張單、一箱貨、一份卷宗 | 對象 |
-| 要做什麼操作 | 對那個東西做的動作：蓋章、抄一行、過一次秤、取一件 | 操作 |
-| 這個操作會出現什麼狀況 | 做完之後會遇到的幾種情形：齊了、缺件、重複送、額滿、退回來 | 任務的 state 與 event |
-| 誰去做這個操作 | 動手的那個人，以及他上面的那個人 | 操作者 |
+| Who is the object | the thing they handle every day: a ledger, a slip, a box of goods, a folder | object |
+| What operation is done | the action done to that thing: stamp, copy a line, weigh once, take one item | operation |
+| What situations can arise from this operation | the several cases after doing it: complete, missing item, duplicate submission, full capacity, returned | task states and events |
+| Who performs the operation | the person doing it, and the person above them | actor |
 
-三條規則：
+Three rules:
 
-- **四格都要有具體、而且他認識的對應物。** 有一格填不出來，就代表那個世界撐不住那一段，那一段改用白話講，不要用不存在的角色硬撐。
-- **世界由你挑，但要從他的話裡挑。** 他說「對帳」就用帳房，說「出貨」就用倉庫，說「排班」就用值班表；與他的工作無關的世界，等於要他同時學兩件事。
-- **世界只能有一個。** 換世界等於每換一次場景就要重新學一遍。
+- **All four slots need a concrete counterpart they recognise.** If one slot cannot be filled, that world cannot support that part; explain that part in plain language instead of forcing a non-existent role.
+- **You choose the world, but from their words.** If they say "reconciliation", use a bookkeeper's office; "shipping", a warehouse; "scheduling", a duty roster. A world unrelated to their work makes them learn two things at once.
+- **Only one world.** Changing worlds means relearning every time the setting changes.
 
-**界限要先寫**：第一句比喻之後，接著就寫「這個比喻到這裡就不準了，之後改用白話」。寫在前面是誠實，寫在最後讀起來像撤回。
+**Write the boundary first**: after the first metaphor, immediately write "this metaphor stops being accurate here; from now on I use plain language". Written first it is honest; written last it reads like a retraction.
 
-## 比喻要撐住的五個問題
+## Five questions the metaphor must survive
 
-四格填完之後，用這五個問題試它；撐不住的那一點就是界限，越過之後改用白話。
+Once the four slots are filled, test it with these five questions; the point where it fails is the boundary, beyond which use plain language.
 
-- **做兩次**：同一個操作做兩次，結果跟做一次一樣嗎？
-- **空的與滿的**：一件都沒有的時候，這個世界長什麼樣？多到滿出來又會怎樣？
-- **中途停下**：做到一半停手，桌上與櫃裡留下什麼？
-- **反過來**：這個世界允許方案禁止的事嗎？
-- **代價**：這個選擇要誰多付什麼——多一雙手、多半天，還是多一份副本？
+- **Do it twice**: does doing the same operation twice give the same result as doing it once?
+- **Empty and full**: what does the world look like with nothing in it? What happens when it overflows?
+- **Stop midway**: if stopped halfway, what is left on the desk and in the cupboard?
+- **The reverse**: does this world allow what the design forbids?
+- **Cost**: who pays what extra for this choice—another pair of hands, half a day, one more copy?
 
-## 用詞
+## Word choice
 
-判斷標準只有一條：**一個他會停下來問的詞，就是行話。**
+The only criterion: **a word they would stop and ask about is jargon.**
 
-- 換一個比較白話的術語不算翻譯；「schema 就是表格長什麼樣」仍然失敗。
-- 只有他本人會碰到的字串保留原文，也就是他要輸入的指令、螢幕上的 error message、表單上的 field 名；但每一個只出現一次，後面緊接一句白話。
-- 讀者不懂的詞，全篇容許零個；非留不可時只留一個，並且當場定義。
+- Replacing a term with a plainer technical term is not translation; "a schema is what a table looks like" still fails.
+- Keep strings only they will touch in their original form—commands they type, error messages on screen, field names on forms—but each appears once, immediately followed by a plain-language sentence.
+- The number of words the reader does not understand is allowed to be zero across the whole piece; when unavoidable, keep only one and define it on the spot.
 
-## 不得做的事
+## Must not do
 
-| 不得做的事 | 原因 |
+| Must not do | Reason |
 | --- | --- |
-| 給裁決 | 解釋要說的是「這是什麼、代價是什麼、什麼情況下會錯」，不是「所以我建議」；建議要另外標明是建議 |
-| 藏起未決問題 | 一份沒有「還要你決定」的解釋，通常代表他的決定已經被替他做了 |
-| 把 agent 的選擇說成他的要求 | 他沒有說過的話，不能寫成他的需求 |
-| 為了易懂而省略代價 | 易懂不等於只講好處，只講好處就是推銷 |
-| 用「業界標準」「最佳實踐」當理由 | 那是權威，不是理由 |
-| 虛構機制 | 解釋不了的東西放進第四段，不要用一句流暢的話發明一個 |
+| Give a verdict | An explanation says "what this is, what it costs, when it goes wrong", not "so I recommend"; recommendations must be marked separately as recommendations |
+| Hide open questions | An explanation without "what you still need to decide" usually means their decision was made for them |
+| Present the agent's choice as their requirement | What they never said cannot be written as their requirement |
+| Omit costs to be easy to understand | Easy to understand does not mean benefits only; benefits only is sales |
+| Use "industry standard" or "best practice" as a reason | That is authority, not a reason |
+| Invent mechanisms | Things you cannot explain go in the fourth paragraph; do not invent one with a fluent sentence |
 
-## 反模式
+## Anti-patterns
 
-| 症狀 | 為什麼錯 | 改成 |
+| Symptom | Why it is wrong | Change to |
 | --- | --- | --- |
-| 全篇在解釋比喻，不在解釋方案 | 讀者學會了比喻，沒學會方案 | 每一段比喻後面接一句「所以你能做什麼、不能做什麼」 |
-| 四格有一格是空的 | 那個世界撐不住那一段，讀者會自己補一個錯的 | 那一段改用白話，或換一個四格填得滿的世界 |
-| 只講好處 | 讀者無從警覺，出事之後第一個怪你 | 每一段至少給一個代價或一個限制 |
-| 降低內容冒充翻譯 | 他得到的是簡化版，不是同一件事 | 內容不減；精度留給代價與界限 |
-| 一次解釋三個方案 | 三個世界、三套規則，讀者無法比較 | 一次只解釋一個，比較放到第四段的選項 |
-| 把不確定說成確定 | 「應該」「基本上」「理論上」讓讀者無法檢查 | 給一個數字，或一個他看得見的事件 |
+| Explaining the metaphor throughout instead of the design | The reader learned the metaphor, not the design | After each metaphor paragraph, add one sentence: "so you can do X, and cannot do Y" |
+| One of the four slots is empty | That world cannot support that part and the reader fills in a wrong one | Use plain language for that part, or pick a world with all four filled |
+| Benefits only | The reader has no warning and blames you first when things go wrong | Give at least one cost or one limit per paragraph |
+| Reducing content while calling it translation | They got a simplified version, not the same thing | Do not cut content; keep precision for costs and boundaries |
+| Explaining three designs at once | Three worlds and three rule sets; the reader cannot compare | Explain one at a time; put comparison into the options in the fourth paragraph |
+| Presenting uncertainty as certainty | "Should", "basically", "in theory" leave the reader unable to check | Give a number, or an event they can see |
 
-## 四種特別的情況
+## Four special cases
 
-- **讀者是工程師**：直接講技術更快，翻譯只會損失精度。
-- **方案還沒成形**：回去把設計做完，因為解釋一個未定的東西，只會讓它看起來已經定了。
-- **他要的是決定，不是理解**：直接給選項、代價與風險。
-- **決定不可逆、代價高**：需要的是數字與失敗模式，不是比喻。
+- **The reader is an engineer**: speaking technically directly is faster; translation only loses precision.
+- **The design is not settled**: go back and finish the design, because explaining something unsettled only makes it look settled.
+- **They want a decision, not understanding**: give options, costs and risks directly.
+- **The decision is irreversible and expensive**: what is needed is numbers and failure modes, not metaphors.
 
-## 自檢（送出之前）
+## Self-check (before sending)
 
-- 四格都填了，每一格都有他認識的具體東西。
-- 只有一個世界，界限寫在第一次比喻之後。
-- 五個問題都試過，撐不住的部分已經寫成界限。
-- 四段都在：他的世界怎麼變、為什麼要做、怎麼做、還要他決定什麼。
-- 每一個抽象主張後面，都有一個他明天就會遇到的情境。
-- 每一個數字都有單位。
-- 至少一個代價，而且寫得出來是誰在付。
-- 沒有裁決的語氣。
+- All four slots are filled, each with something concrete they recognise.
+- Only one world, with its boundary written after the first metaphor.
+- All five questions were tried; the parts that fail are written as boundaries.
+- All four paragraphs are present: how their world changes, why do it, how, and what they still need to decide.
+- After every abstract claim, there is a situation they will meet tomorrow.
+- Every number has a unit.
+- At least one cost, and it is clear who pays it.
+- No tone of verdict.

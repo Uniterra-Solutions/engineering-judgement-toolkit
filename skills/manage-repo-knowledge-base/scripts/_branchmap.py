@@ -114,16 +114,16 @@ def parse_args(argv, language: str):
     for option in ("--max-files", "--max-branches"):
         p.add_argument(option, type=int, default=0)
     mode = p.add_mutually_exclusive_group()
-    mode.add_argument("--diff", metavar="PATH", help="只列出與現有 study 表格的差異，不寫入")
-    mode.add_argument("--write", metavar="PATH", help="更新 study 表格，保留未變的標註")
-    p.add_argument("--prune", action="store_true", help="移除已看過但沒有標註行為的行")
+    mode.add_argument("--diff", metavar="PATH", help="only list differences from the existing study table; do not write")
+    mode.add_argument("--write", metavar="PATH", help="update the study table, keeping unchanged annotations")
+    p.add_argument("--prune", action="store_true", help="remove rows already seen that still have no behaviour annotation")
     opts = p.parse_args(argv)
     if not opts.unit and not opts.member:
-        p.error("需要 unit 或 --member")
+        p.error("a unit or --member is required")
     if opts.prune and not opts.write:
-        p.error("--prune 需要 --write PATH")
+        p.error("--prune requires --write PATH")
     if (opts.write or opts.diff) and (opts.select or opts.max_files or opts.max_branches):
-        p.error("--select、--max-files、--max-branches 只可用於局部掃描，不能比對或更新整份表格")
+        p.error("--select, --max-files and --max-branches are for partial scans only; they cannot compare or update the whole table")
     opts.language = language
     return vars(opts)
 
@@ -272,16 +272,16 @@ def emit(unit, rows, carriers, files, limits, opts) -> None:
     if opts["write"] or opts["diff"]:
         import _agents_md
         if limits.get("parse_errors"):
-            die(4, "branch-map: parse error，不能用不完整的結果比對或更新表格")
+            die(4, "branch-map: parse error; incomplete results cannot be compared or written to the table")
         try:
             delta = _agents_md.update(opts["write"] or opts["diff"], rows, opts)
         except (ValueError, OSError) as exc:
             die(1, f"branch-map: {exc}")
         report["delta"] = delta
         if not opts["json"]:
-            print(f"# 掃描 {len(files)} 個檔案，{len(rows)} 個候選，limits: {limits}")
+            print(f"# scanned {len(files)} files, {len(rows)} candidates, limits: {limits}")
             print(f"# {opts['write'] or opts['diff']} ({delta['baseline']}) "
-                  + ("已寫入" if opts["write"] else "唯讀"))
+                  + ("written" if opts["write"] else "read-only"))
             for group in ("added", "changed", "moved", "removed", "pruned"):
                 print(f"# {group}: {len(delta[group])}")
                 if opts["quiet"]:

@@ -1,86 +1,86 @@
-# 量測與核對：讓「更快」變成一句可以被檢查的話
+# Measurement and reconciliation: turn "faster" into a checkable sentence
 
-優化的第一個產物不是更快的 code，而是一個**能分辨差異的測量器**；沒有它，每一個改動都可以被解釋成勝利。
+The first product of optimization is not faster code but a **measuring instrument that can distinguish differences**; without it, every change can be explained as a victory.
 
 ## Scale curve
 
-- **至少兩個點，最好四個**（n、2n、4n、8n）。兩個點只能分「線性」與「非線性」，而四個點看得出斜率與台階。
-- **兩點法的判讀**：4n 的耗時約 4 倍是線性，約 16 倍是二次，約 8 倍則是 `n log n`。
-- **log-log 斜率比比值更穩**：斜率約 1 是線性，約 2 是二次；用小 script 擬合，不要用眼睛。
-- **曲線要跟改動一起報**：只報「快 2.3 倍」的話，在 n 變十倍之後可能是「慢 4 倍」。
+- **At least two points, preferably four** (n, 2n, 4n, 8n). Two points only separate "linear" from "nonlinear", while four points reveal slope and steps.
+- **Reading the two-point method**: 4n taking about 4 times as long is linear, about 16 times is quadratic, about 8 times is `n log n`.
+- **log-log slope is steadier than a ratio**: slope about 1 is linear, about 2 is quadratic; fit it with a small script, do not eyeball it.
+- **Report the curve with the change**: reporting only "2.3 times faster" can become "4 times slower" after n grows tenfold.
 
-## Hotspot 定位
+## Finding the hotspot
 
-| 層 | 工具型態 | 看什麼 |
+| Layer | Tool type | What to look at |
 | --- | --- | --- |
-| 語言層 | sampling profiler（`perf record`、`py-spy`、`pprof`） | 哪一個 function 吃時間；注意內聯之後的名字 |
-| flamegraph | flamegraph | 寬度就是佔比；只看最寬的那幾條，不要試著看懂全部 |
-| system call | `strace` 或 `dtrace` | 次數比時間更值得看，因為一萬次小的 `write` 就是漏洞 |
-| 配置 | allocator profiling | 配置次數與大小分佈；小 object 多就用 arena |
-| 硬體 | `perf stat`（cache miss、branch miss、IPC） | 判斷是在等 memory 還是在等指令 |
+| Language | sampling profiler (`perf record`, `py-spy`, `pprof`) | Which function consumes time; watch names after inlining |
+| Flamegraph | flamegraph | Width is share; look only at the widest bars, do not try to understand all of it |
+| System calls | `strace` or `dtrace` | Count matters more than time, because ten thousand small `write` calls are the hole |
+| Allocation | allocator profiling | Number and size distribution of allocations; many small objects means an arena |
+| Hardware | `perf stat` (cache miss, branch miss, IPC) | Decide whether it is waiting on memory or on instructions |
 
-**hotspot 在語言層看不到的時候，就往下找一層**：native extension、FFI、syscall 或 GPU。語言 profiler 會把時間算在「呼叫外部」那一行上。
+**When the hotspot is not visible at the language layer, look one layer down**: native extension, FFI, syscall or GPU. The language profiler attributes the time to the "call external" line.
 
-## 統計
+## Statistics
 
-- **warmup**：前幾次執行包含載入、JIT 與 page mapping，所以要丟掉。
-- **重複**：至少 5 到 10 次，取**中位數**，因為平均值會被尾巴拉走。
-- **看分佈**：p10 到 p90 有重疊的兩個版本，差異在雜訊裡。
-- **變異係數（CV）上限**：`stdev/mean` 超過約 5% 的測量不能當結論，只能當方向。
-- **固定環境**：CPU 頻率、container 的 CPU 配額、背景負載與 CPU affinity。跨機器比較沒有意義。
+- **Warmup**: the first few runs include loading, JIT and page mapping, so discard them.
+- **Repetition**: at least 5 to 10 runs, take the **median**, because the mean is dragged by the tail.
+- **Look at the distribution**: two versions whose p10 to p90 overlap differ only within noise.
+- **Coefficient of variation (CV) ceiling**: a measurement with `stdev/mean` above about 5% cannot be a conclusion, only a direction.
+- **Fix the environment**: CPU frequency, container CPU quota, background load and CPU affinity. Cross-machine comparisons are meaningless.
 
-## Negative control（A/A 測試）
+## Negative control (A/A test)
 
-同一份 code 跑兩次，得到兩個數字，而**它們的差距就是你的解析度**。
+Run the same code twice and get two numbers; **their gap is your resolution**.
 
-- 變異大於你想偵測的效果時，這次測量無效，要先加大樣本或穩定環境，不要改 code。
-- negative control 要與真實的比較在同一天、同一台機器上做，因為昨天與今天的差異包含環境漂移。
-- 只有在**證明測量器能分辨差異**之後，才談「A 比 B 快」。
+- When the variation exceeds the effect you want to detect, the measurement is invalid; increase the sample or stabilise the environment first, do not change the code.
+- Do the negative control on the same day and the same machine as the real comparison, because yesterday versus today includes environmental drift.
+- Only talk about "A is faster than B" after **proving the instrument can distinguish differences**.
 
-## 分離等待與計算
+## Separate waiting from computing
 
-wall time 等於 CPU time 加上等待，而等待來自 I/O、lock、GC 與 scheduling。
+Wall time equals CPU time plus waiting, and waiting comes from I/O, locks, GC and scheduling.
 
-- 先把兩者分開量，否則你會優化一段根本沒在跑的 code。
-- **等待佔多數的時候，演算法優化無效**：要做的是批次、prefetch、減少來回，或把計算搬到 data 旁邊。
-- `perf stat` 的 IPC 低而 cache miss 高，代表在等 memory；IPC 高但時間長，才是真的在算。
+- Measure the two separately first, otherwise you optimize code that is not even running.
+- **When waiting dominates, algorithmic optimization does nothing**: what is needed is batching, prefetch, fewer round trips, or moving computation next to the data.
+- Low IPC and high cache misses in `perf stat` mean waiting on memory; high IPC but long time means it is really computing.
 
-## 常見的假勝利
+## Seven common false victories
 
-| 假象 | 為什麼看起來快 | 怎麼排除 |
+| Illusion | Why it looks fast | How to rule it out |
 | --- | --- | --- |
-| data 剛好有序 | 排序或 index 的早退出被觸發 | 用隨機與逆序各跑一次 |
-| cache 是熱的 | 第二次跑同一份 input | 每次跑之前清 cache，或者改用不同的 process |
-| compiler 把計算刪了 | 結果沒有被使用，整段被優化掉 | 把結果餵進 sink，也就是印出、累加或寫 file |
-| 樣本太小 | 固定成本被攤成「很快」 | 用真實規模量 |
-| 只量了平均值 | 尾巴被平均掉 | 報 p50、p95 與 p99 |
-| 平行度沒算進去 | 單 thread 快了，但多核吞吐沒動 | 量總吞吐與核心使用率 |
-| OS page cache | 第二次讀 file 不碰 disk | 量冷啟動，或者直接用 `O_DIRECT` 與新的 process |
+| Data happens to be sorted | Early exit in sorting or indexing is triggered | Run once with random and once with reverse order |
+| The cache is warm | The second run uses the same input | Clear the cache before each run, or use a different process |
+| The compiler deleted the computation | The result is unused, so the whole block is optimized away | Feed the result into a sink: print, accumulate, or write a file |
+| The sample is too small | Fixed cost is amortized into "very fast" | Measure at realistic scale |
+| Only the mean was measured | The tail is averaged away | Report p50, p95 and p99 |
+| Parallelism was not counted | Single-thread is faster but multi-core throughput is unchanged | Measure total throughput and core utilisation |
+| OS page cache | Reading the file a second time never touches disk | Measure cold start, or use `O_DIRECT` and a new process |
 
-## 核對：成本搬去哪裡了
+## Reconciliation: where did the cost move
 
-每一次「變快」都要問一句：**代價付在哪裡**。
+Every "faster" must be asked one question: **where is the price paid**.
 
-| 你贏了 | 通常是靠 | 代價 |
+| You won | Usually by | Cost |
 | --- | --- | --- |
-| 時間 | memory（cache、預計算、index） | memory 成長、GC 壓力 |
-| 延遲 | 吞吐（批次、合併 request） | 尾延遲變差 |
-| CPU | I/O（多寫一份、多讀一次） | disk 與頻寬 |
-| 單 thread 的速度 | 可讀性、可移植性 | 維護成本 |
-| 精確度 | 速度（近似） | 誤差界與它失效的分佈 |
+| Time | Memory (cache, precomputation, index) | Memory growth, GC pressure |
+| Latency | Throughput (batching, merging requests) | Worse tail latency |
+| CPU | I/O (write one more copy, read one more time) | Disk and bandwidth |
+| Single-thread speed | Readability, portability | Maintenance cost |
+| Accuracy | Speed (approximation) | Error bound and the distribution where it fails |
 
-**寫出代價不是禮貌，而是正確性的一部分**：沒有核對的優化，下一個人會用你省下的時間去做另一件更貴的事。
+**Writing down the cost is not politeness; it is part of correctness**: an optimization without reconciliation means the next person spends the time you saved on something more expensive.
 
-## 回歸偵測
+## Regression detection
 
-- **基準線進版控**：數字、環境與指令一起記，否則沒有人知道那一次是否退步。
-- **閾值要與雜訊同量級以上**：CV 是 5% 的時候，把「慢 3%」當成回歸只會製造噪音告警。
-- **同一台機器、同一個 process 模式**：CI 上的共享 runner 不適合做延遲結論。
+- **Put baselines in version control**: numbers, environment and commands together, otherwise nobody knows whether that run regressed.
+- **Thresholds must be at least as large as noise**: when CV is 5%, treating "3% slower" as a regression only produces noise alerts.
+- **Same machine, same process mode**: shared CI runners are not suitable for latency conclusions.
 
-## 判斷標準
+## Criteria
 
-- 曲線有幾個點？只看一個點，就還沒證明被換掉的是曲線。
-- negative control 的差距是多少？大於收益的時候，這次結論作廢。
-- hotspot 是量出來的，還是猜的？
-- 等待與計算分開了嗎？
-- 每一項收益，代價寫在哪一欄？
+- How many points are on the curve? One point has not proved that a curve was replaced.
+- What is the gap of the negative control? When it exceeds the gain, the conclusion is void.
+- Was the hotspot measured or guessed?
+- Are waiting and computing separated?
+- For every gain, in which column is the cost written?

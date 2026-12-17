@@ -1,91 +1,91 @@
-# testing — 每一種測法，用在哪一個位置
+# testing — each test method, and where it applies
 
-測什麼由**位置**決定，而對錯由**oracle**決定。oracle 越靠近 problem statement，這個測試就越有價值；如果 oracle 是抄自 implementation，那測試只證明 code 等於自己。
+What to test is decided by **position**, and right or wrong is decided by the **oracle**. The closer the oracle is to the problem statement, the more valuable the test; if the oracle is copied from the implementation, the test only proves the code equals itself.
 
-## 起點：測答案，不測 state
+## Starting point: test answers, not state
 
-一個位置只被測**下層所交出的答案**，也就是任務對操作的答案，以及操作者對任務的結局。
+A position is tested only on **answers handed up by the layer below**: answers from tasks to operations, and task outcomes to the actor.
 
-由此有一個很硬的推論：**如果一個層的測試在寫出來之前，必須讓下層曝露內部 field，那麼這一層沒有分離成功。** 這件事會比審查更早被測試所發現，所以寫不出測試本身就是一個結論。
+A very hard corollary follows: **if a layer's test cannot be written without exposing a lower layer's internal fields, that layer's separation did not succeed.** This is discovered by tests earlier than by review, so being unable to write a test is itself a conclusion.
 
-## oracle 的等級
+## Oracle levels
 
-由強到弱排列，選最上面那一個你能拿到的：
+Ordered strongest to weakest; choose the highest one you can get:
 
-1. **從 problem statement 獨立推出的 reference model**：另外寫一份逐步比對的 implementation。它最強，因為它與被測的 implementation 不共用同一段邏輯。
-2. **invariant**：任何時刻都必須成立的一句話，它不用來預測 output，只被用來排除一整類 error。
-3. **由 spec 手寫的對照表**，也就是 golden table：一張 input 到期望 output 的表。要注意它在被寫的時候有沒有回頭去看 implementation。
-4. **錄下來的真實案例**：一次真實互動的 request 與回應。它所測的是「我們怎麼理解外部」，而不是外部對不對。
-5. **抄自 implementation 的 output**：最弱。它只保證行為不變，不保證行為正確；refactor 的時候它會失敗，但失敗不代表錯。
+1. **A reference model derived independently from the problem statement**: write another implementation and compare step by step. It is strongest because it shares no logic with the implementation under test.
+2. **An invariant**: a sentence that must hold at every moment; it does not predict output, only rules out a whole class of error.
+3. **A table written by hand from the spec**, i.e. a golden table: a table from input to expected output. Watch whether the implementation was consulted while writing it.
+4. **A recorded real case**: request and response of one real interaction. It tests "how we understand the outside", not whether the outside is right.
+5. **Output copied from the implementation**: weakest. It guarantees only that behaviour did not change, not that it is correct; it fails during refactoring, but failure does not mean wrong.
 
-## 八種測法
+## The eight test methods
 
 ### 1. exhaustive testing
 
-- **用在哪**：input 空間可以列舉的 pure function。當 data 層收窄過 input domain 之後，這一類會變多。
-- **怎麼做**：每一個 input 都跑一次。
-- **oracle**：由 spec 手寫的 golden table。
+- **Where**: pure functions whose input space can be enumerated. After the data layer narrows input domains, there are more of these.
+- **How**: run every input once.
+- **Oracle**: a golden table written by hand from the spec.
 
 ### 2. property-based testing
 
-- **用在哪**：input 空間無法列舉的 pure function。
-- **怎麼做**：餵大量隨機 input，assert invariant 恆成立，並在失敗時記下那組 input 以便重放。
-- **oracle**：invariant 本身。invariant 必須能指出「在什麼情況下它會不成立」，否則一直通過的測試就毫無用處。
+- **Where**: pure functions whose input space cannot be enumerated.
+- **How**: feed many random inputs, assert the invariant always holds, and record the failing input for replay.
+- **Oracle**: the invariant itself. The invariant must be able to say "under what conditions it fails", otherwise an always-passing test is useless.
 
 ### 3. bounded exhaustive testing
 
-- **用在哪**：任務的 state machine，也就是 component、plugin 與 host 各有一台。
-- **怎麼做**：在有限的深度之內，走遍所有 reachable 的 state 與 event 序列。
-- **oracle**：reachable 性、逐步的 invariant 與 golden path；重點是每一步之後都檢查 invariant，而不是只檢查終點。
-- **pruning**：合併等價的 state，也就是行為相同的 state；invariant 一旦被破就停；再加上深度上限。
+- **Where**: a task state machine, i.e. the one each component, plugin and host has.
+- **How**: within a finite depth, walk every reachable state and event sequence.
+- **Oracle**: reachability, step-by-step invariants and the golden path; the point is to check invariants after every step, not only at the end.
+- **Pruning**: merge equivalent states (states with the same behaviour); stop when an invariant breaks; add a depth limit.
 
 ### 4. contract testing
 
-- **用在哪**：同一個 interface 有多個 implementation，也就是 plugin。
-- **怎麼做**：同一組 input 與期望的結果分類，對每一個 implementation 都跑一次，於是換 implementation 的時候契約不動。
-- **oracle**：契約本身就是判斷標準，而它同時是「跨 implementation 一致性」唯一能表達的形式；外部系統不可信的時候，被測的是我們的理解，而不是對方。
+- **Where**: one interface with multiple implementations, i.e. plugins.
+- **How**: run the same inputs and expected result classes against every implementation, so replacing an implementation does not change the contract.
+- **Oracle**: the contract itself is the criterion, and it is the only form that can express "cross-implementation consistency"; when the external system is untrustworthy, what is tested is our understanding, not the other side.
 
 ### 5. record and replay
 
-- **用在哪**：與外部世界的互動，例如網路、clock 與file。
-- **怎麼做**：把一次真實的互動錄下來，重放的時候就不需要外部系統。
-- **oracle**：被錄下來的那個案例。錄下來的是成功路徑，所以 error 路徑要用失敗注入補上，也就是 timeout、拒絕、error 格式與部分成功。
+- **Where**: interactions with the external world, e.g. network, clock and files.
+- **How**: record one real interaction; replaying needs no external system.
+- **Oracle**: the recorded case. What is recorded is the success path, so error paths must be filled in with failure injection: timeout, refusal, error format and partial success.
 
 ### 6. mutation testing
 
-- **用在哪**：任何一條「宣稱被測到」的業務規則。
-- **怎麼做**：故意改壞規則，例如把「已停用不得再啟用」拿掉，而測試必須失敗。
-- **oracle**：mutation 本身。通過的 mutation 代表這條規則沒有被測到；它檢驗的是測試而不是 code。
+- **Where**: any business rule "claimed to be tested".
+- **How**: deliberately break the rule, e.g. remove "a disabled item cannot be re-enabled"; the test must fail.
+- **Oracle**: the mutation itself. A passing mutation means the rule is untested; it tests tests, not code.
 
 ### 7. rejection testing
 
-- **用在哪**：kernel 的形式，以及 data 的 constructor 與 type。
-- **怎麼做**：故意寫錯的用法必須**不能通過**，例如漏掉一個 event 的 cell、留下沒有 type 的 field、手寫第二套標準，或者構造出非法的組合。
-- **oracle**：它拒絕什麼。這一層沒有業務 output 可以 assertion，所以拒絕就是它唯一的證據。
+- **Where**: kernel forms, and data constructors and types.
+- **How**: deliberately wrong usage must **fail to pass**, e.g. omitting a cell for an event, leaving a field without a type, hand-writing a second standard, or constructing an illegal combination.
+- **Oracle**: what it rejects. This layer has no business output to assert, so rejection is its only evidence.
 
 ### 8. scripted test double
 
-- **用在哪**：被動演進的消費方，也就是以下層機器的答案為 input 的 component，以及以下任務結局為 input 的 host。
-- **怎麼做**：test double 是**一台機器而不是一個 function**，結局要能按任意順序由它交出，包括成功、失敗、不可判定與延遲。
-- **oracle**：自己的 state machine（bounded exhaustive）加上逐步的 invariant。
+- **Where**: passively evolving consumers, i.e. components whose input is the lower machine's answers, and hosts whose input is task outcomes.
+- **How**: the test double is **a machine, not a function**; outcomes must be handed out in arbitrary order, including success, failure, undecidable and delayed.
+- **Oracle**: its own state machine (bounded exhaustive) plus step-by-step invariants.
 
-## 對照表：位置 → 測法
+## Cross-reference: position → method
 
-| 位置 | 主要測法 | 額外 |
+| Position | Primary method | Additional |
 | --- | --- | --- |
-| kernel（declaration 的形式） | rejection test、形式測試 | 升級測試：新能力不得使既有 declaration 失敗 |
-| data（純 data、私有 type） | rejection test、constructor 測試 | serialization 往返；時間與隨機以 parameter 注入 |
-| components（本質複雜度） | bounded exhaustive ＋ scripted test double 機器 | mutation test 關鍵規則 |
-| plugins（偶然複雜度） | pure function exhaustive testing、contract test、案例重放 | 失敗注入、可控 clock |
-| host（全局 state） | scripted test double 機器、lifecycle 測試 | 傳遞與順序的 assertion；不該有局部業務 assertion |
+| kernel (form of declarations) | rejection test, form test | upgrade test: new capability must not break existing declarations |
+| data (pure data, private types) | rejection test, constructor test | serialization round trip; inject time and randomness as parameters |
+| components (essential complexity) | bounded exhaustive + scripted test double machine | mutation test key rules |
+| plugins (accidental complexity) | pure function exhaustive testing, contract test, replay recorded cases | failure injection, controllable clock |
+| host (global state) | scripted test double machine, lifecycle test | assertions on passing and ordering; no local business assertions |
 
-## 反模式
+## Anti-patterns
 
-| 症狀 | 為什麼錯 |
+| Symptom | Why it is wrong |
 | --- | --- |
-| 測上層的 state | 上層只該讀答案；讀內部就代表分離沒有成立 |
-| 用 implementation 的 output 當期望 value | oracle 變成「code 等於自己」 |
-| assertion 寫在終點、不查過程 | 序列中段的 error 會被終點的巧合掩蓋 |
-| test double 只回傳固定答案 | 被動演進的 error 永遠測不到 |
-| 為提高覆蓋率而測偶然 | 一 refactor 就失敗，覆蓋率上升而信心不動 |
-| 用一次通過的 E2E 代替擬 exhaustive testing | 走過的是一條路徑，不是 reachable 子圖 |
+| Testing an upper layer's state | An upper layer should read only answers; reading internals means separation did not hold |
+| Using implementation output as the expected value | The oracle becomes "code equals itself" |
+| Asserting only at the end, not along the way | An error in the middle of a sequence is hidden by a coincidence at the end |
+| A test double returning only fixed answers | The errors of passive evolution can never be tested |
+| Testing accidental complexity to raise coverage | It fails on any refactor; coverage rises while confidence does not |
+| Replacing bounded exhaustive testing with one passing E2E run | It walked one path, not the reachable subgraph |

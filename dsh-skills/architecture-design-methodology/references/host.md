@@ -1,91 +1,91 @@
-# host — 全局 state 的持有者，也是唯一的外部調用者
+# host — the holder of global state, and the only external caller
 
-host 是核心的外部調用者，它與 component、plugin 的交流都經由任務 state machine。它和 component 是同一種形狀，都是 pure function 加上宣告任務 state machine，差別在於**全局 state**由它持有，而局部 state 由 component 持有。
+The host is the core's external caller; all its exchanges with components and plugins go through task state machines. It has the same shape as a component—pure functions plus a declared task state machine—the difference being that **global state** is held by it, while local state is held by components.
 
-## 一、同一個形狀，不同的 state
+## 1. The same shape, different state
 
 | | component | host |
 | --- | --- | --- |
-| 持有 | 局部 state | 全局 state |
-| 推進方式 | 一連串操作被 call，任務的結局被交出 | 被任務的結局推進 |
-| 判斷什麼 | 業務政策（局部）：這一次 request 允不允許 | 業務政策（全局）：哪一個任務可以啟動、能不能並行、什麼時候結束 |
-| 不判斷什麼 | 世界演進到哪一步 | 任務內部走到哪一步 |
+| Holds | local state | global state |
+| How it advances | a sequence of calls; task outcomes are handed out | advanced by task outcomes |
+| What it judges | business policy (local): is this request allowed | business policy (global): which task may start, whether it may run in parallel, when it ends |
+| What it does not judge | how far the world has evolved | how far inside a task it has got |
 
-判斷仍然只存在於它的 state machine 表裡，而不存在於 code 的條件 branch 裡。所以「host 的業務判斷是零」指的是表外沒有判斷，而不是表裡沒有判斷。
+Judgement still exists only in its state-machine table, not in conditional branches in code. So "the host has zero business judgement" means there is no judgement outside the table, not that there is none inside it.
 
-## 二、只經由任務 state machine 交流
+## 2. Exchanges only through task state machines
 
-component 的內部 function 不由 host 直接 call，plugin 的 implementation 也不由它 call，因為那是 component 的工作。host 只把機器接起來：event 由它送出，然後結局與結果分類由它收到。
+A component's internal functions are not called directly by the host, nor is a plugin's implementation, because that is the component's job. The host only connects machines: events are sent out by it, and outcomes and result classes are received by it.
 
-## 三、同一個形狀，兩個方向：component 推動局部，host 被動推進全局
+## 3. The same shape in two directions: a component pushes local, the host advances global passively
 
-component 的機器所交出的結局，就是 host 的 event。因此一個任務內部做到哪一步，不需要由 host 判斷，因為那一步是 component state machine 裡的某一個 cell，不是 host 該猜的事。
+The outcome handed out by a component's machine is the host's event. So how far inside a task it has got need not be judged by the host, because that step is some cell in the component state machine, not something for the host to guess.
 
-兩者的差別只在方向：局部由 component 取用下層的答案來推進，全局由 host 取用任務的結局來推進。兩者都不預測，都只讀。
+The difference is only direction: local progress advances by the component consuming answers from below; global progress advances by the host consuming task outcomes. Neither predicts; both only read.
 
-## 四、它是「當下」的唯一進口
+## 4. It is the single inlet for "now"
 
-有 state 的永遠是流程，而全局的「當下」，包括時間戳、隨機種子、request 識別碼與外部 input，只能有一個來源。那個來源就是 host：value 由它讀一次、產生，然後傳進去。
+What has state is always a process, and the global "now"—including timestamps, random seeds, request identifiers and external input—can have only one source. That source is the host: values are read or produced there once, then passed in.
 
-這樣做會同時成立兩件事：
+This makes two things hold at once:
 
-- **pure function 保持純**：時間是 parameter，而不是被 function 自己去讀的環境。
-- **只有一個真相**：如果三個 module 各自讀 clock，同一次操作就會有三個「當下」，而它們的排序不可重現。
+- **Pure functions stay pure**: time is a parameter, not an environment the function reads itself.
+- **Only one truth**: if three modules each read the clock, one operation has three "nows" whose ordering cannot be reproduced.
 
-## 五、另外三件只屬於這裡的事
+## 5. Three more things that belong only here
 
-- **組裝**：哪一個 component 用哪一台 plugin 機器，由這裡決定，value 也由這裡傳進去；這是唯一同時認識兩邊的位置。
-- **lifecycle**：啟動、就緒與關閉的順序，而失敗時要按相反的順序收乾淨。
-- **共用 data 的寫入**：host 是唯一合法的寫入者。
+- **Assembly**: which component uses which plugin machine is decided here, and values are passed here too; this is the only place that knows both sides.
+- **Lifecycle**: the order of starting, becoming ready and shutting down, and on failure cleaning up in reverse order.
+- **Writing shared data**: the host is the only legal writer.
 
-scheduling 與時序，也就是定時、retry 節奏與 backpressure，也在這一層，但**必須在業務 state machine 之外**，下一節會說明為什麼。
+Scheduling and timing—timers, retry cadence and backpressure—are also at this layer, but **must be outside the business state machine**; the next section says why.
 
-## 判斷標準：四個可以檢查的問題
+## Criteria: four checkable questions
 
-1. **有沒有直接 call pure function，也就是跳過任務？** 如果有，分離就破了。
-2. **state machine 裡有沒有時間？** 如果出現 timeout、retry 中、backoff 中這類 state，state set 就變成時間的函數，不再可以列舉，而 bounded exhaustive 當場失效。
-3. **code 裡有沒有業務條件 branch？** 把 host 的每一個 `if` 列出來，逐條問「這是 wiring，還是規則」；如果是規則，就要搬回 component 的表裡。
-4. **有沒有命名具體的業務 type，或者替下層判斷進度？** 它應該只搬運與推進，而局部不由它判斷。
+1. **Is there any direct call to a pure function, i.e. skipping the task?** If so separation is broken.
+2. **Is there time in the state machine?** If states like timeout, retrying or backing off appear, the state set becomes a function of time, no longer enumerable, and bounded exhaustive testing fails on the spot.
+3. **Are there business conditional branches in code?** List every `if` in the host and ask of each "is this wiring or a rule"; if a rule, move it back into a component's table.
+4. **Does it name a concrete business type, or judge progress for a lower layer?** It should only move and advance things; local progress is not its judgement.
 
-## 不屬於這裡（以及它該去哪裡）
+## Not here (and where it belongs)
 
-| 東西 | 它該在哪 |
+| Thing | Where it belongs |
 | --- | --- |
-| 局部業務規則、state set | components |
-| 外部系統的細節與 SDK type | plugins |
-| cache 與第二份真相 | 不該存在；需要加速就重建 |
-| 任務內部的進度判斷 | component 的 state machine；host 只讀結局 |
-| 行為的分類（哪些情況走哪條路） | 對應那台機器的表 |
-| 讀 clock、取隨機 | 由 host 產生後傳入；implementation 細節在 plugins |
+| Local business rules, state sets | components |
+| External system details and SDK types | plugins |
+| Cache and a second truth | must not exist; rebuild if acceleration is needed |
+| Judging progress inside a task | the component's state machine; the host reads only outcomes |
+| Classification of behaviour (which case takes which path) | the table of the corresponding machine |
+| Reading the clock, randomness | produced by the host and passed in; implementation details in plugins |
 
-## 失敗模式
+## Failure modes
 
-| 症狀 | 怎麼看出來 | 修法 |
+| Symptom | How it shows | Fix |
 | --- | --- | --- |
-| 替下層判斷進度 | 出現「它應該做完了」「大概到第二步了」這類條件 | 刪掉，等它交出結局 |
-| 順手做決定 | 出現「如果金額小於⋯⋯就跳過」 | 搬進 component 的表；host 只查表 |
-| scheduling state 入 state machine | state set 出現等待、retry 中、backoff 中 | scheduling 留在 state machine 外；表只表達業務階段 |
-| configuration 變成第二份 code | 同一份 code 因為 configuration 而走完全不同的決策 | configuration 只能選 implementation 與 parameter；決策結構必須在 code 裡 |
-| 跳過任務 call 操作 | host 直接 call pure function | 一律經由任務，因為任務是唯一能推進 state 的入口 |
-| 下層自己讀 clock | 某個 component 或 plugin 內部 call「現在時間」 | 改成由 host 傳入；host 是「當下」的唯一進口 |
-| 在 host 寫 cache | host 為了效能自己存一份 | 那是第二個寫入者；用 plugin 的內部 cache，或者重建 |
-| 關閉順序錯 | 停止時資源洩漏，或 data 只寫了一半 | lifecycle 要有明確的反向順序，失敗路徑也要跑 |
+| Judging progress for a lower layer | Conditions like "it should be done" or "probably at step two" appear | Delete them; wait for the outcome |
+| Making decisions casually | "If the amount is less than…, skip" appears | Move into the component's table; the host only looks up the table |
+| Scheduling state in the state machine | wait, retrying, backing off appear in the state set | Keep scheduling outside the state machine; the table expresses only business stages |
+| Configuration becomes a second code | The same code takes completely different decisions because of configuration | Configuration may only select implementation and parameters; decision structure must be in code |
+| Skipping the task to call an operation | The host calls a pure function directly | Always go through the task, because the task is the only entry that can advance state |
+| Lower layer reads the clock itself | A component or plugin calls "the current time" internally | Pass it in from the host; the host is the single inlet for "now" |
+| Writing a cache in the host | The host keeps a copy for performance | That is a second writer; use a plugin's internal cache, or rebuild |
+| Wrong shutdown order | Resources leak on stop, or data is only half written | Lifecycle must have an explicit reverse order, and the failure path must run it too |
 
-## 怎麼測這一層
+## How to test this layer
 
-host 測的是**推進與 wiring**，而不是局部業務：
+The host tests **advancement and wiring**, not local business logic:
 
-- **用 test double 替換所有下層，而且 test double 是機器而不是 function**：結局要能按任意順序被 test double 交出，包括成功、失敗、不可判定與延遲，於是「被動推進全局 state」這件事本身就可以被 exhaustive testing 覆蓋；這是這一層最重要的測試形狀。
-- **傳遞**：記錄哪一個 event 被送到哪一台機器、順序是什麼、傳了什麼 value。
-- **lifecycle**：啟動失敗、啟動中斷與關閉清理的順序各跑一次，而 oracle 是順序與完整性，不是 output value。
-- **不該有的 assertion**：如果 host 的測試需要 assertion 局部業務的結果，那就代表規則漏在 host 裡了。
+- **Replace every lower layer with a test double, and make the test double a machine rather than a function**: outcomes must be handed out by the test double in any order, including success, failure, undecidable and delayed, so "passively advancing global state" itself can be covered by exhaustive testing; this is the most important test shape at this layer.
+- **Passing**: record which event went to which machine, in what order, with what value.
+- **Lifecycle**: run start failure, interrupted start and shutdown cleanup once each, with ordering and completeness as oracles, not output values.
+- **Assertions that should not exist**: if a host test needs to assert local business results, the rule leaked into the host.
 
-## 對帳清單（agent 可以自己執行）
+## Reconciliation checklist (the agent can run this itself)
 
-- 列出 host 的 dependency，標出任何指向 pure function 的 module 的邊。
-- 列出 host 的 state set，標出任何與時間相關的 state。
-- 列出 host 的所有條件 branch，逐條分類為 wiring 或規則。
-- 搜尋「進度」性質的判斷，例如應該、大概、差不多，逐條刪除。
-- 搜尋下層對 clock 與隨機的 call，確認只有 host 在讀。
-- 列出所有寫入共用 data 的位置，確認只有 host。
-- 列出關閉時的清理步驟，確認它與啟動的順序相反。
+- List the host's dependencies and mark any edge pointing to a module of pure functions.
+- List the host's state set and mark any time-related state.
+- List all conditional branches in the host and classify each as wiring or rule.
+- Search for progress-style judgements such as should, probably, roughly, and delete each.
+- Search for lower-layer calls to the clock and randomness; confirm only the host reads them.
+- List every place that writes shared data and confirm it is only the host.
+- List shutdown cleanup steps and confirm they run in reverse order of startup.

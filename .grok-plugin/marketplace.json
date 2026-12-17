@@ -1,19 +1,19 @@
 {
-  "name": "PDD",
-  "description": "Proposition-Driven Development skills",
+  "name": "Engineering Judgement Toolkit",
+  "description": "Engineering Judgement Toolkit skills",
   "owner": {
     "name": "Uniterra Solutions Ltd.",
     "url": "https://github.com/Uniterra-Solutions"
   },
   "plugins": [
     {
-      "name": "pdd",
-      "description": "Proposition-Driven Development: skills that show each requirement holds against the code, audit whether the tests establish it, map a codebase into AGENTS.md, turn a reported failure into a pinned reproducer, prove a speedup against a measured baseline, and keep what the process learned.",
+      "name": "engineering-judgement-toolkit",
+      "description": "Engineering Judgement Toolkit: five skills for engineering judgement — architecture design, repository knowledge-base mapping, search-based crash reproduction, algorithmic optimization, and explaining a design to a non-technician.",
       "category": "development",
-      "version": "1.13.0",
+      "version": "6.0.0",
       "source": {
         "type": "local",
-        "path": "./plugins/pdd"
+        "path": "./plugins/engineering-judgement-toolkit"
       }
     }
   ]

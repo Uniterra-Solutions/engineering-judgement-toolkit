@@ -1,62 +1,62 @@
-# Diagram：什麼時候畫、畫成什麼
+# Diagrams: when to draw one, and what shape
 
-一張 diagram 靠**回答 table 答不了的問題**取得位置。shape 選錯不會報錯，只會默默丟掉資訊。這份 file 決定一個單元需不需要 diagram、哪一種 shape 回答哪一個問題、每一種 shape 顯示不了什麼，以及每一張 diagram 都要守的規則。
+A diagram earns its place by **answering a question the table cannot**. Choosing the wrong shape raises no error; it silently drops information. This file decides whether a unit needs a diagram, which shape answers which question, what each shape cannot show, and the rules every diagram must follow.
 
-**預設的 shape 是每個 entry point 一張選擇路徑圖**；其他 shape 要靠「回答 flowchart 答不了的問題」來取得位置。
+**The default shape is one selection-path diagram per entry point**; any other shape must earn its place by "answering a question a flowchart cannot".
 
-## 哪一種 shape 回答哪一個問題
+## Which shape answers which question
 
-| diagram 要回答的問題 | shape | template |
+| Question the diagram answers | Shape | Template |
 | --- | --- | --- |
-| 這個 input 會走哪一支，而什麼使它走 | 選擇路徑（`flowchart TD`） | §1 |
-| 誰決定這件事，而交接在哪裡 | swimlane | §7 |
-| call 的順序是什麼，而哪一步被跳過 | sequence | §2 |
-| 哪些 state 合法，而什麼在它們之間移動 | state | §3 |
-| 這個 type 有哪些變體 | class（enum、trait、impl） | §4 |
-| 存下來的 data 長什麼樣，而哪一列勝出 | ER | §5 |
-| 這一支服務哪一條需求，而什麼檢查它 | requirement | §6 |
-| 這個單元跟哪些 service 講話 | architecture | §8 |
-| 哪一層可以 import 哪一層 | layer block | §9 |
-| 這個單元由什麼組成，而再往下的界在哪裡 | mindmap | §10 |
+| Which branch does this input take, and what makes it take that one | selection path (`flowchart TD`) | §1 |
+| Who decides this, and where is the handover | swimlane | §7 |
+| What is the call order, and which step is skipped | sequence | §2 |
+| Which states are legal, and what moves between them | state | §3 |
+| What variants does this type have | class (enum, trait, impl) | §4 |
+| What does stored data look like, and which row wins | ER | §5 |
+| Which requirement does this branch serve, and what checks it | requirement | §6 |
+| Which services does this unit talk to | architecture | §8 |
+| Which layer may import which layer | layer block | §9 |
+| What does this unit consist of, and where is the next boundary down | mindmap | §10 |
 
-每一個 entry point 兩張 diagram 是實務上限：選擇路徑，加上最多一張結構圖（當這個單元的 branch 大多是 type branch）。第三張 diagram 通常意味著兩個 entry point 被併進了一張畫。
+Two diagrams per entry point is the practical ceiling: a selection path plus at most one structural diagram (when most branches in the unit are type branches). A third diagram usually means two entry points were merged into one picture.
 
-## 五種不該畫 diagram 的情況
+## Five cases where you should not draw a diagram
 
-一張 diagram 若一對一地重述 table，而且沒有增加任何走法，那就是雜訊，因為維護成本加倍，而兩者一旦漂移，信任就減半。
+A diagram that restates the table one-to-one and adds no path is noise, because maintenance cost doubles and once the two drift, trust halves.
 
-- **一個 branch 就是一行。** 一個 `if` 的 flowchart，只是一句話的圖。
-- **清單就是 table。** 七個以上、沒有順序的兄弟項，是 table 而不是 diagram。
-- **value 的問題放 table。** 數字、數量與比例從 node 身上得不到什麼。
-- **一個事實不需要兩張 diagram。** 回答較貴那個問題的 shape 勝出，其餘用 link。
-- **顏色不是區分。** 意義由 id 與 label 承載；只在顏色上成立的差別，在列印、深色模式以及某些讀者那裡都會消失。
+- **One branch is one row.** A flowchart for a single `if` is a picture of one sentence.
+- **A list is a table.** Seven or more unordered siblings are a table, not a diagram.
+- **Value questions go in the table.** Numbers, counts and ratios gain nothing from being nodes.
+- **One fact does not need two diagrams.** The shape answering the more expensive question wins; link the rest.
+- **Colour is not a distinction.** Meaning is carried by id and label; a difference that exists only in colour disappears in print, in dark mode, and for some readers.
 
-## 每一種 shape 顯示不了什麼
+## What each shape cannot show
 
-shape 選錯不會失敗，只會丟資訊。
+Choosing the wrong shape does not fail; it loses information.
 
-| shape | 顯示不了 | 改用 |
+| Shape | Cannot show | Use instead |
 | --- | --- | --- |
-| flowchart | data 的形狀、基數、儲存 | ER 或 class |
-| sequence | 哪一個 predicate 決定了 branch，因為它只顯示一則 message 發生過 | flowchart，或者把 predicate 當成箭頭 label |
-| state | concurrency，或者一個 state 有兩個擁有者 | swimlane，加上 table 裡的一條 invariant |
-| class | runtime 的順序、config 的 default | flowchart 或 sequence |
-| ER | control flow，以及哪一支讀了那一列 | flowchart，並在觸發裡指名那一列 |
-| mindmap | predicate、順序，以及任何有方向的東西 | flowchart |
+| flowchart | data shape, cardinality, storage | ER or class |
+| sequence | which predicate decided the branch, because it only shows that a message occurred | flowchart, or put the predicate on the arrow label |
+| state | concurrency, or a state with two owners | swimlane, plus an invariant row in the table |
+| class | runtime order, config defaults | flowchart or sequence |
+| ER | control flow, and which branch read that row | flowchart, naming that row in the trigger |
+| mindmap | predicates, order, and anything with direction | flowchart |
 
-## 每一張 diagram 都要守的規則
+## Rules every diagram must follow
 
-- **node 的 id 來自分支 table。** 標著 `B07` 的 node，是在宣稱 `B07` 那一行存在，而讀者會比對這兩個集合。
-- **每一條 edge 都要說出它為什麼被走。** label 是 `yes`、`no` 或那個 value；沒有 label 的 edge 丟掉的是合取。
-- **predicate 的 node 要帶它的 `path:line`**，因為 diagram 是靠打開 file 走出來的；沒有位置的 node 會把讀者送回搜尋。
-- **node 只能是「caller 看得見的東西」或「選擇它的 predicate」**；程式與 function 名兩者都不是，而貼進去的 expression 會在沒有人重讀的 diagram 裡過時。
-- **方向每份 file 宣告一次。** `TD` 適合 pipeline，`LR` 適合細長的鏈，而宣告了就不要中途換。
-- **與 code 一起 commit 的 diagram 用穩定型別**（見下面的 portability 分級）。
-- **render 不了的區塊不是證據**，因為 lint 通過不等於 render 通過。
+- **Node ids come from the branch table.** A node labelled `B07` claims that row `B07` exists, and the reader will compare the two sets.
+- **Every edge says why it is taken.** The label is `yes`, `no`, or that value; an unlabelled edge drops the conjunction.
+- **A predicate node carries its `path:line`**, because the diagram is walked by opening files; a node without a location sends the reader back to searching.
+- **A node may only be "something the caller sees" or "the predicate that selects it"**; neither program code nor function names, and expressions pasted in go stale in a diagram nobody rereads.
+- **Declare the direction once per file.** `TD` suits pipelines, `LR` suits long thin chains, and once declared do not switch midway.
+- **Diagrams committed with code use stable types** (see the portability tiers below).
+- **A block that cannot render is not evidence**, because passing lint is not passing render.
 
-## 選擇路徑圖
+## Selection-path diagram
 
-每一個 entry point 一張 `flowchart`，由上而下，除非鏈很細長。node 只有三種，沒有別的。
+One `flowchart` per entry point, top to bottom unless the chain is long and thin. There are only three kinds of node and no others.
 
 ```mermaid
 flowchart TD
@@ -75,59 +75,59 @@ flowchart TD
   P2 -- "no" --> B03
 ```
 
-| 元素 | 規則 |
+| Element | Rule |
 | --- | --- |
-| entry point | 體育場 node `(["..."])`，寫的是 caller 發出的 call，不是 function 名 |
-| predicate | 菱形 `{"..."}`，放逐字 predicate，第二行放 `path:line`（用 `<br/>`） |
-| branch | 矩形 `["B{k} {行為}"]`，id 與 table 那一行完全一致 |
-| edge label | 走這條 edge 的 predicate 結果：`yes`、`no`，或那個 value（`"mode=stream"`） |
-| 方向 | `TD` 給 pipeline、`LR` 給細長的鏈，而一份 file 只有一個方向 |
+| entry point | stadium node `(["..."])`, writing the call the caller makes, not the function name |
+| predicate | diamond `{"..."}`, holding the verbatim predicate with `path:line` on a second line (use `<br/>`) |
+| branch | rectangle `["B{k} {behaviour}"]`, id exactly matching the table row |
+| edge label | the predicate result that takes this edge: `yes`, `no`, or that value (`"mode=stream"`) |
+| direction | `TD` for pipelines, `LR` for long thin chains, and one direction per file |
 
-node 的 id 是 `E{k}`、`P{k}`、`B{k}`，沒有空白、沒有標點，也不會被兩件事共用。label 可以放任何文字，但**含 `(`、`)`、`[`、`]`、`{`、`}`、`"`、`:`、`|` 的 label 是最常見的壞法**；解法有兩個，一是整句加引號（`B01["B01 reject (400)"]`），二是用 HTML entity（`&lt;`、`&gt;`）。
+Node ids are `E{k}`, `P{k}`, `B{k}`, with no spaces, no punctuation, and never shared by two things. Labels may hold any text, but **labels containing `(`, `)`, `[`, `]`, `{`, `}`, `"`, `:`, `|` are the most common breakage**; there are two fixes: quote the whole label (`B01["B01 reject (400)"]`), or use HTML entities (`&lt;`, `&gt;`).
 
-diagram 必須滿足下面六件事：
+A diagram must satisfy these six things:
 
-- **table 的每一行恰好出現一次，而且作為 terminal。** 沒有 terminal 的 branch 是沒有路徑的斷言，而沒有對應行的 terminal 是有證據的路徑。
-- **每一個 terminal 都從某個 entry point 可達。** 不可達的 terminal，要嘛是 table 裡的 `unreachable`（那是一個發現），要嘛是畫錯。
-- **每一條 edge 都帶它的 predicate 結果。** 標成「else」或沒有 label 的 edge，丟掉的是 diagram 唯一勝過 table 的東西，也就是合取。
-- **每一個 predicate 的 node 都帶 `path:line`。**
-- **node 裡不放程式。** `P1{"mode == \"stream\""}` 可以，而 `P1{"let m = parse_mode(cfg)?; ..."}` 是貼上，會在沒有人重讀的 diagram 裡過時。
-- **id 的形式正確，而且只宣告一次**：沒有 id 帶兩個 label，也沒有 label 帶兩個 id。
-- **區塊以 `flowchart` 開頭，並用 `mermaid` fence 包起來。**
+- **Every row of the table appears exactly once, as a terminal.** A branch with no terminal is an assertion with no path, and a terminal with no matching row is a path with no evidence.
+- **Every terminal is reachable from some entry point.** An unreachable terminal is either `unreachable` in the table (a finding), or drawn wrong.
+- **Every edge carries its predicate result.** An edge labelled "else" or unlabelled drops the one thing the diagram has over the table: the conjunction.
+- **Every predicate node carries `path:line`.**
+- **No program code in a node.** `P1{"mode == \"stream\""}` is fine, while `P1{"let m = parse_mode(cfg)?; ..."}` is a paste that goes stale in a diagram nobody rereads.
+- **Ids are well-formed and declared once**: no id with two labels, no label with two ids.
+- **The block starts with `flowchart` and is wrapped in a `mermaid` fence.**
 
-**讀回一條選擇路徑**：從 entry point 走到 terminal `B0k` 的那條路徑，就是這一行的觸發；路上的每一個 predicate 照順序用 `and` 串起來，`yes` 保留 predicate，`no` 則否定它。串出來的那句話如果不等於 table 的 `trigger` 欄，兩者之一就錯了，而找出哪一個錯，正是兩個都寫的目的。**table 與 diagram 是同一個斷言的兩種 shape。**
+**Reading a selection path back**: the path from the entry point to terminal `B0k` is that row's trigger; join every predicate along the way in order with `and`, keeping `yes` predicates and negating those on `no` edges. If the resulting sentence does not equal the table's `trigger` column, one of them is wrong, and finding which is exactly why both are written. **The table and the diagram are two shapes of the same assertion.**
 
-## 尺寸紀律
+## Size discipline
 
-- **要捲動才看得完的 diagram，沒有人會走。** 拆法有兩個動作，而順序是先按 entry point 拆。
-- **多 entry point 的 file，每一個 entry point 一張 diagram。** 不共用任何 predicate 的兩張 diagram，永不合併。
-- **共用同一個結果的鏈要塌縮**：十個 predicate 都通向同一個拒絕，就變成一個 node（標最外層的 guard），其餘列在那一行的 `notes`，並說明已經塌縮過。
-- **沒有 node 上限。** 「必須拆」的訊號是讀者無法用看的回答「什麼觸發 `B07`」，而那個訊號遠早於任何數字出現。
-- **一張 diagram 需要超過一個螢幕的目錄，就代表有嵌套的 package root**；細節屬於子 file，不屬於父層 diagram 的第二個螢幕。
+- **Nobody walks a diagram that needs scrolling.** There are two splitting moves, and the order is entry point first.
+- **A file with multiple entry points gets one diagram per entry point.** Two diagrams sharing no predicate are never merged.
+- **Collapse chains that share one result**: ten predicates all leading to the same rejection become one node (labelled with the outermost guard), the rest listed in that row's `notes` saying they were collapsed.
+- **No node limit.** The signal for "must split" is a reader unable to answer "what triggers `B07`" by looking, and that signal arrives long before any number does.
+- **A diagram needing more than one screen means nested package roots**; detail belongs in child files, not on a second screen of the parent diagram.
 
-## 壞 diagram 怎麼壞
+## How bad diagrams break
 
-結構條件是必要而不充分，而它們與「render 得出來」之間的落差，就是 mermaid 的詞法規則。
+Structural conditions are necessary but not sufficient, and the gap between them and "it renders" is mermaid's lexical rules.
 
-- **一個孤立的 `)` 對每一項結構檢查都隱形**，然而 fence 對、開頭對、id 對、每一行都有 terminal，mermaid 仍然拒絕它。
-- **只有 render 看得見詞法錯誤**，所以 lint 與 render 是不同強度的證據。
-- **render 失敗先在 label 修，其次在 id 修**，因為原因幾乎總是一個引號或一個括號。
+- **A stray `)` is invisible to every structural check**, yet with the fence, opening line, ids and terminals all correct, mermaid still rejects it.
+- **Only render sees lexical errors**, so lint and render are evidence of different strength.
+- **When render fails, fix the label first, then the id**, because the cause is almost always a quote or a parenthesis.
 
 ```
 npx -y @mermaid-js/mermaid-cli -i AGENTS.md -o /tmp/agents-render.svg
 ```
 
-## 十個 template
+## The ten templates
 
-下面每一個區塊，都在寫進來之前用 `mermaid-cli` 12.2.0（mermaid v12.2）render 過；render 不了的 template 不在這份 file 裡。
+Every block below was rendered with `mermaid-cli` 12.2.0 (mermaid v12.2) before being included; a template that cannot render is not in this file.
 
-### §1 選擇路徑（預設 shape）
+### §1 Selection path (default shape)
 
-每一個 entry point 一張：call → predicate（`path:line`）→ branch，而每一條 edge 標它的結果。例子見上一節。
+One per entry point: call → predicate (`path:line`) → branch, with every edge labelled with its result. See the previous section for an example.
 
-### §2 跨角色的 call 鏈
+### §2 Call chain across roles
 
-當 branch 是由「誰在說話」決定的時候用，顯示 request → 驗證 → 派工 → worker，並讓被跳過的那一步看得見。
+Use when the branch is decided by "who is speaking"; shows request → validation → dispatch → worker, and makes the skipped step visible.
 
 ```mermaid
 sequenceDiagram
@@ -153,7 +153,7 @@ sequenceDiagram
 
 ### §3 State machine
 
-當行為取決於目前的 state 時用，而每一個 branch 配一條走到它的 transition。
+Use when behaviour depends on the current state; each branch gets a transition that reaches it.
 
 ```mermaid
 stateDiagram-v2
@@ -169,9 +169,9 @@ stateDiagram-v2
   Cancelled --> [*]
 ```
 
-### §4 Type 結構
+### §4 Type structure
 
-當 branch 是 enum 的變體或 trait 的 impl 時，type 樹**就是** branch 清單，每一個變體一行。
+Use when branches are enum variants or trait implementations; the type tree **is** the branch list, one row per variant.
 
 ```mermaid
 classDiagram
@@ -200,7 +200,7 @@ classDiagram
 
 ### §5 Data model
 
-當 branch 是關於存下來的 state 的形狀時用：哪一列、什麼基數、哪一個可以為空。
+Use when branches concern the shape of stored state: which table, what cardinality, which can be null.
 
 ```mermaid
 erDiagram
@@ -225,9 +225,9 @@ erDiagram
   }
 ```
 
-### §6 需求追溯
+### §6 Requirement traceability
 
-它把清單升一層：哪一個 branch 服務哪一條需求，而哪一個檢查回答它。
+It lifts the list one level: which branch serves which requirement, and which check answers it.
 
 ```mermaid
 requirementDiagram
@@ -255,7 +255,7 @@ requirementDiagram
 
 ### §7 Swimlane
 
-當 branch 跨越所有權的邊界時用：誰決定，而交接在哪裡。
+Use when branches cross ownership boundaries: who decides, and where the handover is.
 
 ```mermaid
 swimlane-beta LR
@@ -284,9 +284,9 @@ swimlane-beta LR
   json --> receive
 ```
 
-### §8 Service 拓撲
+### §8 Service topology
 
-它顯示一個 service 單元的範圍：跟誰講話，以及往哪個方向。
+It shows the scope of a service unit: whom it talks to, and in which direction.
 
 ```mermaid
 architecture-beta
@@ -300,9 +300,9 @@ architecture-beta
   w:R --> L:db
 ```
 
-### §9 分層結構
+### §9 Layered structure
 
-它陳述一條關於方向的規則：誰可以 import 誰。
+It states one rule about direction: who may import whom.
 
 ```mermaid
 block-beta
@@ -318,9 +318,9 @@ block-beta
   core --> cache
 ```
 
-### §10 清單 mindmap
+### §10 Inventory mindmap
 
-它顯示單元裡嵌套的 package root：由什麼組成，以及子層從哪裡開始。
+It shows nested package roots in a unit: what it consists of, and where child layers begin.
 
 ```mermaid
 mindmap
@@ -339,29 +339,29 @@ mindmap
 
 ## Portability
 
-| 級別 | 型別 | 用在哪 |
+| Tier | Types | Use |
 | --- | --- | --- |
-| 穩定（GitHub、GitLab、VS Code 與多數檢視器都 render） | `flowchart`、`sequenceDiagram`、`classDiagram`、`stateDiagram-v2`、`erDiagram`、`gantt`、`pie`、`journey`、`gitGraph`、`requirementDiagram`、`timeline`、`mindmap`、`quadrantChart` | 任何要與 code 一起 commit 的東西 |
-| beta（語法會動，舊 renderer 會拒絕） | `block-beta`、`architecture-beta`、`packet-beta`、`radar-beta`、`kanban`、`swimlane-beta`、`treeView-beta`、`xychart-beta`、`sankey-beta`、`C4Context` | 本機文件，或者已知 renderer 版本的時候 |
+| Stable (GitHub, GitLab, VS Code and most viewers render it) | `flowchart`, `sequenceDiagram`, `classDiagram`, `stateDiagram-v2`, `erDiagram`, `gantt`, `pie`, `journey`, `gitGraph`, `requirementDiagram`, `timeline`, `mindmap`, `quadrantChart` | anything committed with code |
+| Beta (syntax moves; older renderers reject it) | `block-beta`, `architecture-beta`, `packet-beta`, `radar-beta`, `kanban`, `swimlane-beta`, `treeView-beta`, `xychart-beta`, `sankey-beta`, `C4Context` | local documents, or when the renderer version is known |
 
-renderer 的版本可以在 Markdown 裡查：一個內容為 `info` 的 fence 區塊會印出它在用的 mermaid 版本，而那就是決定 beta 語法能不能跟著 code commit 的事實。
+The renderer version can be checked in Markdown: a fence block containing `info` prints the mermaid version it uses, and that is the fact deciding whether beta syntax can be committed with code.
 
-## 會咬人的語法
+## Syntax that bites
 
-| 症狀 | 原因 | 正確寫法 |
+| Symptom | Cause | Correct form |
 | --- | --- | --- |
-| `radar` 直接失敗 | type 名與 value 的語法都不對 | `radar-beta`，軸寫 `axis a["Label"], b["Label"]`，value 寫 `curve c["Name"]{1,2,3}` |
-| `swimlanes` 失敗 | 沒有 `lane` 這個 keyword | `swimlane-beta LR`，每一條 lane 一個 `subgraph {lane} … end` |
-| `architecture-beta` 的 node 錯誤 | 缺 icon type 或缺 group 歸屬 | `service gw(server)[Gateway] in api`；edge 要帶把手：`gw:R --> L:q` |
-| `requirementDiagram` 的箭頭錯誤 | 動詞必須在破折號之間 | `b01_streaming - satisfies -> req_f_001` |
-| label 被截或 parse error | label 裡有未加引號的 `( ) [ ] { } : \|` | 整句加引號：`B01["B01 400 (too_large)"]`；`<br/>` 在引號內有效 |
-| diagram 寬到讀不了 | 一個方向放太多 node | 按 entry point 拆，或者把 `TD` 與 `LR` 互換 |
+| `radar` fails outright | Both type name and value syntax are wrong | `radar-beta`, axes as `axis a["Label"], b["Label"]`, values as `curve c["Name"]{1,2,3}` |
+| `swimlanes` fails | There is no `lane` keyword | `swimlane-beta LR`, one `subgraph {lane} … end` per lane |
+| `architecture-beta` node error | Missing icon type or group membership | `service gw(server)[Gateway] in api`; edges need handles: `gw:R --> L:q` |
+| `requirementDiagram` arrow error | The verb must be between dashes | `b01_streaming - satisfies -> req_f_001` |
+| Label truncated or parse error | Label contains unquoted `( ) [ ] { } : \|` | Quote the whole label: `B01["B01 400 (too_large)"]`; `<br/>` works inside quotes |
+| Diagram too wide to read | Too many nodes in one direction | Split by entry point, or swap `TD` and `LR` |
 
 ## Render
 
 ```bash
-npx -y @mermaid-js/mermaid-cli -i block.mmd -o block.svg          # 文件
-npx -y @mermaid-js/mermaid-cli -i block.mmd -o block.png -b white # 聊天、投影片
+npx -y @mermaid-js/mermaid-cli -i block.mmd -o block.svg          # documents
+npx -y @mermaid-js/mermaid-cli -i block.mmd -o block.png -b white # chat, slides
 ```
 
-render 出來的圖，是「這張 diagram 沒問題」唯一算證據的形式；render 失敗的區塊是未 render，不是 lint 通過。
+The rendered image is the only form that counts as evidence that "this diagram is fine"; a block that fails to render is unrendered, not passing lint.

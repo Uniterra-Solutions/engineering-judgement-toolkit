@@ -1,24 +1,26 @@
 {
-  "name": "pdd",
+  "name": "engineering-judgement-toolkit",
   "owner": {
     "name": "Uniterra Solutions Ltd.",
     "url": "https://github.com/Uniterra-Solutions"
   },
   "metadata": {
-    "description": "PDD skills for Claude Code, Codex, Muse and Grok Build"
+    "description": "Engineering Judgement Toolkit skills for Claude Code, Codex, Muse and Grok Build"
   },
   "plugins": [
     {
-      "name": "pdd",
-      "source": "./plugins/pdd",
-      "description": "Proposition-Driven Development: skills that show each requirement holds against the code, audit whether the tests establish it, map a codebase into AGENTS.md, turn a reported failure into a pinned reproducer, prove a speedup against a measured baseline, and keep what the process learned.",
-      "version": "1.13.0",
+      "name": "engineering-judgement-toolkit",
+      "source": "./plugins/engineering-judgement-toolkit",
+      "description": "Engineering Judgement Toolkit: five skills for engineering judgement — architecture design, repository knowledge-base mapping, search-based crash reproduction, algorithmic optimization, and explaining a design to a non-technician.",
+      "version": "6.0.0",
       "category": "development",
       "tags": [
-        "pdd",
-        "prd",
-        "planning",
-        "verification"
+        "agent-skills",
+        "agent-plugins",
+        "engineering-judgement",
+        "software-engineering",
+        "architecture",
+        "debugging"
       ]
     }
   ]

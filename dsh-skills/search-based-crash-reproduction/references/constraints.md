@@ -1,89 +1,89 @@
-# 反推：把 guard 翻成約束
+# Reversal: turning guards into constraints
 
-assertion 定了之後，剩下的問題就是「什麼 input 能走到那個結果」。答案多半不在搜尋裡，而在 guard 條件的反推裡，因為讀得懂的 code 不必跑。
+Once the assertion is fixed, the remaining question is "what input reaches that result". The answer is usually not in searching but in reversing guard conditions, because readable code need not be run.
 
-## 反推的三個對象
+## Three objects of reversal
 
-從失敗點往上，每一層問同一組問題，而被反推的東西只有三種：
+From the failure point upward, ask the same set of questions at each layer; there are only three kinds of thing being reversed:
 
-| 對象 | 問什麼 | 例 |
+| Object | Question | Example |
 | --- | --- | --- |
-| **value** | 傳進來的 value 要落在什麼範圍、滿足什麼關係 | `idx` 要 ≥ `len`，於是 `idx` 得由外部提供 |
-| **結構** | data 的形狀：長度、基數、必填與選填、嵌幾層 | body 要 8 MiB + 1 byte |
-| **state** | 走到這裡之前，系統必須在哪一個 state | 任務必須是 `Retrying`，而且 retry 次數已達上限 |
+| **value** | What range or relation must the incoming value satisfy | `idx` must be ≥ `len`, so `idx` must come from outside |
+| **structure** | The shape of data: length, cardinality, required and optional fields, nesting depth | the body must be 8 MiB + 1 byte |
+| **state** | Which state the system must be in before reaching here | the task must be `Retrying` and the retry count must have reached its limit |
 
-每反推一層就寫一行：guard 的 `path:line`、要它往哪一邊、因此 input 要滿足什麼。這一串就是 condition chain，而它的價值在於可以被檢查，不在於好看。
+Write one row per layer reversed: the guard's `path:line`, which way it must go, and therefore what the input must satisfy. That sequence is the condition chain, and its value is being checkable, not looking good.
 
-## 可逆謂詞目錄
+## Catalogue of reversible predicates
 
-| 寫法 | 要它成立，input 得滿足 | 陷阱 |
+| Form | To make it hold, input must satisfy | Trap |
 | --- | --- | --- |
-| `x > C` | 整數：`x ≥ C+1`；浮點：`x > C` | 單位（ms 對 s、bytes 對 chars） |
-| `x >= C` / `x <= C` | 邊界值本身就是解 | 邊界值常被前面的 guard 擋掉 |
-| `x == C` | 直接把 `x` 設成 C | `C` 來自 configuration，要去讀它的 default |
-| `a <= x && x < b` | 挑 `a`、`b-1`、`(a+b)/2` | 開閉區間差一 |
-| `len(s) > MAX` | `MAX+1` 個**bytes**；若比的是字元，挑多位元組字元 | UTF-8：一個中文字 3 bytes，emoji 4 bytes |
-| `len(s) < N`（要它為假） | `N` 個單位 | 空字串與 `null` 是不同 branch |
-| `a + b > C` | 讓和超過 `C`；若 type 有界，用溢位值 | debug build 會 panic、release build 會回繞，而兩者都算發現 |
-| `idx + n <= len`（要它為假） | 讓右邊溢位，或讓 `n > len` | 溢位檢查本身可能就是缺陷所在 |
-| `x % n == 0` | `x = k*n` | 負數與 0 的處理 |
-| `x as u8 == C` | `x = C + 256k` | 截斷是常見的 guard 繞過 |
-| 浮點比較 | `NaN` 使所有比較為假；`-0.0 == 0.0` | `NaN` 常常就是那條「什麼都不匹配」的路 |
-| 位元遮罩 `x & mask != 0` | 設一個在遮罩裡的位 | 有號整數的算術右移 |
-| `match` 或 `switch` 的某一支 | 需要該變體的 value | 變體能不能被外部構造？ |
-| time 比較 `t1 < t2` | 需要特定的順序，而不是特定差值 | TOCTOU：檢查與使用之間的那個時間窗 |
+| `x > C` | integer: `x ≥ C+1`; float: `x > C` | units (ms versus s, bytes versus chars) |
+| `x >= C` / `x <= C` | the boundary value itself is the solution | boundary values are often blocked by earlier guards |
+| `x == C` | set `x` directly to C | `C` comes from configuration; read its default |
+| `a <= x && x < b` | pick `a`, `b-1`, `(a+b)/2` | off-by-one between open and closed intervals |
+| `len(s) > MAX` | `MAX+1` **bytes**; if characters are compared, pick multi-byte characters | UTF-8: one CJK character is 3 bytes, an emoji 4 bytes |
+| `len(s) < N` (make it false) | `N` units | empty string and `null` are different branches |
+| `a + b > C` | make the sum exceed `C`; if the type is bounded, use an overflow value | debug builds panic, release builds wrap, and both count as findings |
+| `idx + n <= len` (make it false) | make the right side overflow, or make `n > len` | the overflow check itself may be the defect |
+| `x % n == 0` | `x = k*n` | handling of negatives and 0 |
+| `x as u8 == C` | `x = C + 256k` | truncation is a common guard bypass |
+| float comparisons | `NaN` makes all comparisons false; `-0.0 == 0.0` | `NaN` is often that "matches nothing" path |
+| bit mask `x & mask != 0` | set a bit inside the mask | arithmetic right shift of signed integers |
+| one arm of `match` or `switch` | a value of that variant | can the variant be constructed from outside? |
+| time comparison `t1 < t2` | a specific ordering, not a specific difference | TOCTOU: the window between check and use |
 
-## 結構邊界四件套
+## The four structural boundaries
 
-value 的邊界之外，形狀也有邊界，而且更容易被漏掉：
+Besides value boundaries, shape has boundaries, and they are more easily missed:
 
-1. **空**：`""`、`[]`、`{}`、`None`，或者零筆。
-2. **單一**：只有一個元素，因為很多 bug 只在「只有一個」的時候出現，例如去重、配對與取最大值。
-3. **滿**：剛好達到上限。
-4. **多一**：上限再加一。
+1. **Empty**: `""`, `[]`, `{}`, `None`, or zero items.
+2. **Single**: only one element, because many bugs appear only when there is "only one", e.g. deduplication, pairing and taking the maximum.
+3. **Full**: exactly at the limit.
+4. **One more**: one above the limit.
 
-這四個值合起來往往就能走完一個單元的大半 branch，而成本比 sampling 低。
+These four values together often walk most branches of a unit, at lower cost than sampling.
 
-## 從條件解出 input
+## Solving input from conditions
 
-condition chain 通常是欠定的，因為自由度比約束多；解的時候照這個順序：
+A condition chain is usually underdetermined, because there are more degrees of freedom than constraints; solve in this order:
 
-1. **先固定自由度最少的**：enum、有界整數、`bool` 與必填 field。
-2. **再挑邊界**：不要挑中間值，因為中間值通過的檢查，邊界值才不通過。
-3. **最後解耦合的那一個**：例如「時間差要小於 X」就凍結 clock，不要去構造真實的延遲。
-4. **解完立刻驗**：把 input 丟進 assertion；不成立就是 condition chain 某一行錯了，回頭改那一行，不要加更多 input 去湊。
+1. **Fix the least free first**: enums, bounded integers, `bool` and required fields.
+2. **Then pick boundaries**: do not pick middle values, because middle values pass checks that boundary values fail.
+3. **Finally solve the coupled one**: e.g. for "the time difference must be less than X", freeze the clock rather than constructing a real delay.
+4. **Verify immediately after solving**: feed the input into the assertion; if it does not hold, some row of the condition chain is wrong—go back and fix that row, do not add more inputs to force it.
 
-## 不可逆的時候怎麼辦
+## What to do when irreversible
 
-退化的做法有三種，照順序用：
+Three fallbacks, in order:
 
-- **分而治之**：把 condition chain 切成可逆與不可逆兩段，可逆的那段先解成具體 value，於是不可逆的那段空間小得多（例如 hash 的 input 只剩一個待定的 field）。
-- **換等價條件**：對不可逆的段落用等價類的代表值。hash 不必反解，因為如果 guard 比的是「前 4 bytes 等於某值」，那 4 bytes 就是可以被 enumerate 的空間。
-- **guided search**：把 condition chain 當成 fitness，也就是走了幾個 guard、離失敗點多遠。這個時候才需要空間宣告、seed 與 budget，而且三個 seed 試完再談加 budget，因為窄空間與平的 fitness 都長得像「需要更多次執行」。
+- **Divide and conquer**: split the condition chain into reversible and irreversible segments; solve the reversible segment into concrete values first, so the irreversible space becomes much smaller (e.g. the hash input has only one undecided field left).
+- **Use an equivalent condition**: for the irreversible segment, use a representative of the equivalence class. A hash need not be inverted, because if the guard compares "the first 4 bytes equal some value", those 4 bytes are an enumerable space.
+- **Guided search**: treat the condition chain as fitness—how many guards were passed, how far from the failure point. This is when space declaration, seed and budget are needed, and try three seeds before increasing budget, because narrow spaces and flat fitness both look like "needs more runs".
 
-## 可達性
+## Reachability
 
-可滿足不等於可達：條件都成立、路徑卻走不到，是因為前面有 guard 把它排除了。
+Satisfiability is not reachability: all conditions hold but the path cannot be walked, because an earlier guard excluded it.
 
-- **有 state machine 的時候，直接搜 state graph**：把 `(state, event)` 列舉出來，從初始 state 做 BFS 到失敗 state，就得到最短的 event 序列；這比「試幾次」可靠得多。
-- **沒有 state machine 的時候，用 call graph**：從入口 BFS 到失敗點的 call 路徑，而不可達就代表那是死碼，或者被 guard 擋住。
-- **不可達有兩種結論**：要嘛那個 state 根本不存在（缺陷在別處），要嘛擋住它的那個 guard 就是缺陷，因為它允許了一個不該被允許的 state。
+- **With a state machine, search the state graph directly**: enumerate `(state, event)` and BFS from the initial state to the failing state; that gives the shortest event sequence and is far more reliable than "try a few times".
+- **Without a state machine, use the call graph**: BFS from entry points to the call path of the failure point; unreachable means dead code or blocked by a guard.
+- **Unreachability has two conclusions**: either that state does not exist at all (the defect is elsewhere), or the guard blocking it is the defect, because it allows a state that should not be allowed.
 
-## 常被漏掉的 guard
+## Commonly missed guards
 
-- **early return**：function 開頭幾行的 `if ... { return }`，最容易被當成樣板跳過。
-- **驗證層**：schema、deserialization 與 whitelist。
-- **授權**：角色、擁有者與租戶。
-- **cache**：同一個 input 第二次走的路與第一次不同。
-- **feature flag 與 configuration 的 default**：未設定的時候走哪一邊。
-- **初始化順序**：singleton、connection pool 與註冊表在失敗點之前是否已經就緒。
-- **type 寬度與 encoding**：`u8` 對 `usize`、bytes 對 chars、以及時區。
+- **Early return**: the `if ... { return }` lines at the top of a function, most easily skipped as boilerplate.
+- **Validation layers**: schema, deserialization and whitelists.
+- **Authorisation**: role, owner and tenant.
+- **Cache**: the second run of the same input takes a different path from the first.
+- **Feature flags and configuration defaults**: which way it goes when unset.
+- **Initialisation order**: whether singletons, connection pools and registries are ready before the failure point.
+- **Type width and encoding**: `u8` versus `usize`, bytes versus chars, and timezones.
 
-## 反模式
+## Anti-patterns
 
-- **沿著猜測的機制反推**：你會把 condition chain 彎向那個猜測。
-- **只挑中間值**：中間值通過所有檢查，什麼都沒重現。
-- **把「加更多 input 去湊」當成解題**：assertion 不成立的時候，錯的是 condition chain 的某一行，不是 input 不夠多。
-- **跳過 early return**：condition chain 少了一段，於是 input 永遠到不了失敗點。
-- **把 sampling 當第一手段**：能反推的部分不反推，等於用抽樣去解一個有解析解的問題。
-- **可達性與可滿足性只答一個**：兩個都答才是重現。
+- **Reversing along a guessed mechanism**: you will bend the condition chain toward that guess.
+- **Picking only middle values**: middle values pass all checks and reproduce nothing.
+- **Treating "add more inputs to force it" as solving**: when the assertion does not hold, some row of the condition chain is wrong, not that there were too few inputs.
+- **Skipping early returns**: the condition chain misses a segment, so the input never reaches the failure point.
+- **Using sampling as the first move**: not reversing what can be reversed is using sampling to solve a problem with an analytic solution.
+- **Answering only reachability or only satisfiability**: reproduction needs both.

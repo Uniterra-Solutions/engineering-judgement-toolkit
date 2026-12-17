@@ -1,0 +1,65 @@
+name: Release
+
+# Tagging v* creates an immutable GitHub Release (when the repository's
+# "Immutable releases" setting is enabled by the owner) and attaches the built
+# portable plugin ZIP. This workflow never publishes to npm or any registry.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify tag matches plugin.yaml version
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          tag = os.environ["GITHUB_REF_NAME"]
+          match = re.search(r"^version:\s*(\S+)", pathlib.Path("plugin.yaml").read_text(encoding="utf-8"), re.M)
+          version = match.group(1) if match else ""
+          if tag != "v" + version:
+              raise SystemExit(f"tag {tag!r} does not match plugin.yaml version {version!r}")
+          PY
+
+      - name: Check mirrors and Antigravity surface before release
+        run: |
+          python3 scripts/build-agent-plugin.py --check
+          python3 scripts/validate-antigravity.py
+
+      - name: Package portable plugin ZIP
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, zipfile
+          src = pathlib.Path("plugins/engineering-judgement-toolkit")
+          dist = pathlib.Path("dist")
+          dist.mkdir(exist_ok=True)
+          out = dist / f"engineering-judgement-toolkit-{os.environ['GITHUB_REF_NAME']}.zip"
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+              for path in sorted(src.rglob("*")):
+                  if not path.is_file():
+                      continue
+                  if "__pycache__" in path.parts or path.name == ".DS_Store":
+                      continue
+                  archive.write(path, path.relative_to(src))
+          print(out)
+          PY
+
+      - name: Create GitHub Release with portable plugin ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Engineering Judgement Toolkit $GITHUB_REF_NAME" \
+            --notes "Portable Agent Plugins 1.1.0 package attached. No npm or registry publication is performed by this workflow. Enable the repository's Immutable releases setting to enforce immutability." \
+            --verify-tag

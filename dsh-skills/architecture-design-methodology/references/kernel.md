@@ -1,108 +1,108 @@
-# kernel — 兩個統一的 declaration：state machine 與 data
+# kernel — two unified declarations: state machine and data
 
-kernel 的內容不是工具 function，而是**兩個 macro**：一個用來宣告 state machine，另一個用來宣告 data。被這兩個 macro 所定義的，是「這個軟件的基本單位由什麼構成」，所以它們被用在所有層，而只被用在形式。
+The content of the kernel is not utility functions but **two macros**: one to declare a state machine and one to declare data. What these two macros define is "what the basic units of this software consist of", so they are used at every layer, and only for form.
 
-macro 在這裡指的是寫一次、由機器展開成 code 的模板：寫的人只寫「有什麼」，展開的工作由機器做。
+A macro here means a template written once and expanded into code by a machine: the writer writes only "what exists", and the machine does the expansion.
 
-## 為什麼是這兩件事
+## Why these two things
 
-state machine 與 data 是任何一個軟件都要的兩樣東西，因為沒有 data 結構就什麼都表達不出來，而沒有 state machine，行為無法被列舉，也就無法被測試。這兩件事被統一宣告之後，可以得到三樣東西：
+State machines and data are two things every piece of software needs, because without data structures nothing can be expressed, and without state machines behaviour cannot be enumerated and therefore cannot be tested. Once these two are declared uniformly, three things follow:
 
-1. **標準統一**：全系統的 state machine 長得一樣，data 也長得一樣，於是跨 module 的閱讀成本與檢查成本是常數，而不是每個 module 各付一次。
-2. **各層的 state machine 可以由自己宣告**：component 與 plugin 的 state machine 都由同一個 macro 宣告，而其中要交給外部 call 的那一份，就是它的 task machine；因為宣告的方式已被統一，所以宣告方不必被 caller 所認識。
-3. **各層的私有 data 可以被宣告**：不是所有 data 都該進共用位置，而私有 data 由同一個 macro 宣告，語法一致，可見性留在本層，於是共用 data 不會被無關的結構污染。
+1. **One standard**: state machines look the same across the system, and data looks the same, so the cost of reading and checking across modules is constant instead of paid per module.
+2. **Each layer can declare its own state machine**: component and plugin state machines are declared by the same macro, and the one handed to external calls is its task machine; because the way of declaring is unified, the declarer need not be known to the caller.
+3. **Each layer can declare private data**: not all data belongs in shared positions, and private data is declared by the same macro with consistent syntax while visibility stays in that layer, so shared data is not polluted by unrelated structures.
 
-## 一、state machine 的統一宣告
+## 1. The unified declaration of a state machine
 
-一個 state machine 的定義由兩件事拼成：第一是有哪些 state，第二是 state 之間的轉移步驟。
+The definition of a state machine is made of two things: first which states exist, second the transition steps between states.
 
-下面是被建議的形狀；它只是示意，不是語法承諾：
+The shape below is suggested; it is only illustrative, not a syntax promise:
 
 ```
-machine <名稱> {
+machine <name> {
     states      { <state>, <state>, ... }
-    transitions { <起始> --<event>--> <目標>, ... }
+    transitions { <from> --<event>--> <to>, ... }
 }
 ```
 
-macro 的價值不在於少打幾個字，而在於同一個定義因此同時是**declaration**，也是**可以被機器讀的 data**。一個合格的 state machine macro，至少要讓下面四個問題都有答案：
+The value of the macro is not saving keystrokes but that one definition is therefore both a **declaration** and **machine-readable data**. A qualified state-machine macro must at least answer these four questions:
 
-- 全部 state 能不能被列出，連同每個 state 在每個 event 下的去向。
-- **missing cell** 能不能被找出，也就是某個 state 在某個 event 下沒有定義；missing cell 是錯，不是預設行為。
-- **unreachable** 的 state 能不能被找出。
-- 目標相同的 cell 能不能被找出，因為那可能是應該合併的重複，也可能是漏掉了一個區分。
+- Can all states be listed, together with where each state goes under each event?
+- Can **missing cells** be found, i.e. a state with no definition under an event? A missing cell is an error, not default behaviour.
+- Can **unreachable** states be found?
+- Can cells with the same target be found, because that may be duplication that should be merged, or a distinction that was missed?
 
-這件事在慣例之下做不到，因為慣例要靠人記得，而 macro 靠機器記得，並且只有被機器記得的東西才可能被檢查。
+Convention cannot do this, because convention relies on people remembering while a macro relies on a machine remembering, and only what a machine remembers can be checked.
 
-## 二、data 的統一宣告
+## 2. The unified declaration of data
 
-一個 data 的定義同樣由兩件事拼成：第一是有哪些 data，也就是 field；第二是每個 field 的 data type。
+The definition of data is likewise made of two things: first which data exists, i.e. the fields; second the data type of each field.
 
-必須被 macro 保證的是三件事：
+Three things must be guaranteed by the macro:
 
-- 每個 field 都有 type，不存在沒有 type 的 field。
-- 同一種東西在全系統只有一種寫法：識別碼、時間、金額這類基本形狀在 kernel 統一，而不是各層各寫一份。
-- macro 產生的 type 可以被其他位置命名，因為 type 是 declaration 而不是 implementation；但是**寫入的入口不在這裡**，寫入權屬於 host。
+- Every field has a type; no field without a type exists.
+- One kind of thing has one spelling across the system: basic shapes such as identifiers, time and money are unified in the kernel rather than written separately at each layer.
+- The type produced by the macro can be named by other positions, because a type is a declaration not an implementation; but **the write entry point is not here**, write access belongs to the host.
 
-這兩個 macro 其實是同一件事的兩面：行為有哪些 cell 由 state machine 宣告，而「那些 cell 作用在什麼上面」由 data 宣告。
+These two macros are two sides of the same thing: which cells behaviour has is declared by the state machine, and "what those cells act on" is declared by data.
 
-## 三、macro 能力不足時：升級 macro，不要繞過它
+## 3. When the macro is not capable enough: upgrade the macro, do not bypass it
 
-當某個 state machine 或某個 data 結構，用現有的 macro 寫不出來時，有兩條路可走：手寫繞過去，或者升級 macro。
+When a state machine or data structure cannot be written with the existing macro, there are two paths: hand-write around it, or upgrade the macro.
 
-**升級 macro 是比較好的解法**，而理由是可以算出來的：
+**Upgrading the macro is the better solution**, and the reason can be calculated:
 
-- macro 一旦升級，所有 dependency kernel 的軟件會一起被升級，於是同一條規則只修一次，受益者是全部 declaration。
-- 手寫的那一處只有它自己升級，而且它會立刻成為**第二套標準**；而第二套標準的存在，會使第一套的檢查失效，因為檢查器只認得 macro 產生的形狀，手寫的那一份從此不在檢查範圍之內。
-- 系統的完備性來自「所有 declaration 都被同一台機器檢查」，所以繞過去一次，保證就出現一個洞。
+- Once the macro is upgraded, all software depending on the kernel upgrades together, so one rule is fixed once and every declaration benefits.
+- The hand-written spot only upgrades itself, and it immediately becomes a **second standard**; the existence of a second standard invalidates the first standard's checks, because the checker only recognises shapes produced by the macro and the hand-written one is outside checking from then on.
+- The system's completeness comes from "all declarations are checked by the same machine", so bypassing it once opens a hole in the guarantee.
 
-因此順序是這樣的：先問「這是形式不夠，還是我在偷懶」；如果是形式不夠，就升級 macro，而升級的前提是既有的 declaration 仍然通過，也就是先加、再遷移、最後才刪。
+So the order is: first ask "is the form insufficient, or am I being lazy"; if the form is insufficient, upgrade the macro, on the precondition that existing declarations still pass—add first, migrate next, delete last.
 
-升級 macro 之前要確認新增的是**形式**而不是**業務**。把「這個 state machine 只准有三種 event」寫進 macro，就是把業務規則混進形式層；被 macro 所表達的是「state machine 怎麼寫」，而不是「這個 state machine 該是什麼」。
+Before upgrading the macro, confirm the addition is **form** not **business**. Writing "this state machine may have only three events" into the macro mixes business rules into the form layer; what the macro expresses is "how a state machine is written", not "what this state machine should be".
 
-## 判斷標準：三個可以檢查的問題
+## Criteria: three checkable questions
 
-1. **刪掉這兩個 macro 之後，各層的 state machine 與 data 會不會各自長成不同的樣子？** 如果不會，就代表 kernel 沒有換到任何東西。
-2. **macro 裡有沒有業務名詞？** 有就是越界；做法很具體，把業務詞表列出來，在 macro 定義與它的註解裡搜尋。
-3. **有沒有一處 declaration 是手寫的？** 如果有，它就落在檢查之外，遲早形成第二套標準。
+1. **If you delete these two macros, would state machines and data at each layer grow into different shapes?** If not, the kernel bought nothing.
+2. **Are there business nouns in the macro?** If so it has overstepped; concretely, list the business vocabulary and search for it in the macro definition and its comments.
+3. **Is any declaration hand-written?** If so it falls outside checking and will become a second standard sooner or later.
 
-## 不屬於這裡（以及它該去哪裡）
+## Not here (and where it belongs)
 
-| 東西 | 它該在哪 |
+| Thing | Where it belongs |
 | --- | --- |
-| 具體的 state set 與 event set | 宣告它的那一層，用 macro 宣告；不是寫進 kernel |
-| 具體的 field 與業務 type | 同上：宣告在用它的一層，語法來自 kernel |
-| 業務規則、驗證、政策 | components |
-| 網路、file、clock、第三方 SDK | plugins |
-| 字串處理、時間工具、數學輔助 | 使用它的那一層，或語言本身；不是形式 |
-| 組裝與 configuration 解析 | host |
+| Concrete state sets and event sets | the layer that declares them, declared with the macro; not written into the kernel |
+| Concrete fields and business types | same: declared in the layer that uses them, syntax from the kernel |
+| Business rules, validation, policy | components |
+| Network, file, clock, third-party SDK | plugins |
+| String handling, time utilities, math helpers | the layer that uses them, or the language itself; not form |
+| Assembly and configuration parsing | host |
 
-## 失敗模式
+## Failure modes
 
-| 症狀 | 怎麼看出來 | 修法 |
+| Symptom | How it shows | Fix |
 | --- | --- | --- |
-| 空洞化 | macro 的內容只是對 struct 的一層包裝；要求它列出 state、找出 missing cell，都得不到答案 | 補上列舉與檢查；補不上就刪掉，讓各層直接用語言機制 |
-| 肥大 | kernel 裡出現 util、helper、misc，與「兩個基本單位」無關的東西被放了進來 | 讓每個成員回答「它宣告了什麼形式」，答不出就搬回使用它的那一層 |
-| 手寫繞過 | 有人不用 macro，自己寫 state machine 或 data 結構 | 先補 macro 的能力，再把那一處搬回來；不要容忍兩套標準並存 |
-| 業務被 macro 吸收 | 某個業務的 event 數量或金額上限，開始被 macro 所規定 | 形式層認識了業務，就把它移出去 |
-| 可讀性被 macro 壓低 | 一個三 state 的 state machine，要看四層展開才讀得出 branch | 讀不出 branch 的 state machine 無法被審閱，所以要簡化 macro 或改寫法 |
-| 私有 data 外洩 | 本該留在 plugin 或 component 私有的結構，出現在共用位置 | 搬回宣告它的那一層；共用位置只放真的被多方命名的 type |
-| interface 即契約 | macro 的形狀一改，全 repo 的 declaration 都必須跟著被改動 | 這是形式層的固有性質；升級時先加新形狀、遷移，最後才刪舊形狀 |
+| Hollow | The macro is only a wrapper around a struct; asking it to list states or find missing cells yields no answer | Add enumeration and checking; if you cannot, delete it and let layers use language mechanisms directly |
+| Bloated | util, helper, misc appear in the kernel; things unrelated to "two basic units" are placed there | Make every member answer "what form does it declare"; if it cannot, move it back to the layer that uses it |
+| Hand-written bypass | Someone writes a state machine or data structure without the macro | Add the capability to the macro first, then move that spot back; do not tolerate two standards coexisting |
+| Business absorbed by the macro | The event count or maximum amount of some business starts being specified by the macro | Once the form layer knows the business, move it out |
+| Readability lowered by the macro | A three-state state machine takes four layers of expansion to read a branch | A state machine whose branches cannot be read cannot be reviewed, so simplify the macro or change the spelling |
+| Private data leaks | A structure meant to stay private to a plugin or component appears in a shared position | Move it back to the layer that declared it; shared positions hold only types really named by multiple parties |
+| Interface as contract | Changing the macro shape forces every declaration in the repo to change | This is inherent to the form layer; when upgrading, add the new shape, migrate, then delete the old shape |
 
-## 怎麼測這一層
+## How to test this layer
 
-kernel 測的是形式有沒有拒絕 error 用法的能力，而不是業務行為：
+The kernel tests whether the form can reject erroneous usage, not business behaviour:
 
-- **形式測試**：用 macro 宣告一個玩具 state machine 與一份玩具 data，然後確認前面那四個問題都有答案，也就是 state 能被列舉、轉移能被列舉、missing cell 能被找出、unreachable 能被找出。
-- **rejection test**：故意寫錯，例如漏掉一個 event 的 cell、留下一個沒有 type 的 field、手寫第二套標準，然後確認它**不能通過**；這一層的 oracle 就是「它拒絕什麼」。
-- **升級測試**：新增 macro 能力之後，所有既有的 declaration 仍然通過。升級不得使別人的 code 失敗，因為失敗就代表這次升級動了舊形狀，應該拆成兩步。
-- kernel 的測試裡不該出現任何業務名詞。
+- **Form test**: declare a toy state machine and a toy data with the macro, then confirm the four questions above all have answers: states can be listed, transitions can be listed, missing cells can be found, unreachable states can be found.
+- **Rejection test**: deliberately write something wrong, e.g. omit a cell for an event, leave a field without a type, hand-write a second standard, then confirm it **cannot pass**; the oracle of this layer is "what it rejects".
+- **Upgrade test**: after adding a macro capability, all existing declarations still pass. An upgrade must not make someone else's code fail, because failure means the upgrade touched the old shape and should be split into two steps.
+- No business nouns should appear in kernel tests.
 
-## 對帳清單（agent 可以自己執行）
+## Reconciliation checklist (the agent can run this itself)
 
-- 列出所有 state machine 的 declaration，標出不是由 macro 產生的那些。
-- 對 macro 逐項確認：state 能不能被列舉、轉移能不能被列舉、missing cell 能不能被找出、unreachable 能不能被找出。
-- 掃描 macro 的識別字與註解，把業務名詞列出來。
-- 列出各層自行宣告的私有 data，確認它們沒有進共用位置。
-- 列出所有寫入入口，確認共用 data 的寫入只留在 host。
-- 拿一份舊 declaration 跑一次升級後的 macro，確認它仍然通過。
+- List every state-machine declaration and mark those not produced by the macro.
+- Check the macro item by item: can states be listed, transitions be listed, missing cells be found, unreachable states be found.
+- Scan the macro's identifiers and comments and list the business nouns.
+- List private data declared at each layer and confirm it has not entered shared positions.
+- List every write entry point and confirm writes to shared data stay only in the host.
+- Run an old declaration through the upgraded macro and confirm it still passes.

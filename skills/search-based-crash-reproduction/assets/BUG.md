@@ -1,43 +1,43 @@
-# BUG-<n> — <一句話說明失敗>
+# BUG-<n> — <one sentence describing the failure>
 
-| 欄 | 值 |
+| Field | Value |
 | --- | --- |
 | Bug | `BUG-<n>` |
 | Plan | `<plan-dir>/` |
-| 狀態 | `open` / `fixed in <commit>` / `not reproducible` |
-| 首次見到 | <日期與來源：使用者報告、失敗的測試，或事故> |
-| assertion | `<path>:<function 或測試名>`，也就是那一句可執行的謂詞 |
-| fingerprint | <被判定的可觀察量：exception type、message 的結構、失敗點的 function 與 file、error code> |
-| 失敗的 commit | `<sha>`，因為它在這裡重現 |
-| 通過的 commit | `<sha>`，因為它在這裡不重現 |
-| negative control | <另一個失敗，而 assertion 對它為假> |
-| input | `<path>`，最小的一組；縮減前的版本在 `<path>` |
-| Pin | `<path>`，固定下來的那個測試 |
+| Status | `open` / `fixed in <commit>` / `not reproducible` |
+| First seen | <date and source: user report, failing test, or incident> |
+| assertion | `<path>:<function or test name>`, the executable predicate |
+| fingerprint | <observable quantities judged: exception type, message structure, failure point function and file, error code> |
+| Failing commit | `<sha>`, because it reproduces here |
+| Passing commit | `<sha>`, because it does not reproduce here |
+| negative control | <another failure for which the assertion is false> |
+| input | `<path>`, the minimal set; pre-minimisation version at `<path>` |
+| Pin | `<path>`, the test that pins it |
 
-## 1. 長什麼樣
+## 1. What it looks like
 
-<一段話：誰做了什麼、他看到什麼，以及他預期什麼。把 fingerprint 寫成散文，並指名在哪一個 commit 上它是失敗的。
-讀者如果想像不出這個失敗，就無法判斷修法。>
+<One paragraph: who did what, what they saw, and what they expected. Describe the fingerprint in prose, and name the commit on which it fails.
+If the reader cannot picture this failure, they cannot judge the fix.>
 
 ## 2. Assertion
 
-<重現的定義，貼成可執行的樣子：它讀哪一個結果面、怎麼比對、而為什麼這樣比不會漂。
-指名它驗過的三件事：在失敗的 commit 上成立、在通過的 commit 上不成立，以及在 negative control 上不成立。>
+<The definition of reproduction, pasted as executable code: which result surface it reads, how it compares, and why this comparison does not drift.
+Name the three things it verified: holds on the failing commit, does not hold on the passing commit, and does not hold for the negative control.>
 
 ## 3. Condition chain
 
-從 entry point 到失敗點，一層一行。每一行寫三樣：guard 的 `path:line`、它要往哪一邊，以及因此 input 要滿足什麼。
+From entry point to failure point, one row per layer. Each row writes three things: the guard's `path:line`, which way it must go, and therefore what the input must satisfy.
 
-| # | guard | 要往哪一邊 | input 因此要滿足 | 引用 |
+| # | guard | Which way | Input must therefore satisfy | Citation |
 | --- | --- | --- | --- | --- |
-| 1 | <條件> | 真或假 | <範圍、長度、state> | `<path>:<line>` |
+| 1 | <condition> | true or false | <range, length, state> | `<path>:<line>` |
 
-<不可逆、靠搜尋跨過去的那一段要標出來，並說明為什麼，例如 hash、外部 state 或 runtime 的 data。>
+<Mark the segment that is irreversible and crossed by search, and say why, e.g. hash, external state or runtime data.>
 
-## 4. 為什麼與怎麼修
+## 4. Why and how to fix
 
-<機制用一句話寫，然後指名**缺失的那一個 guard**，或者那個從未合法的 transition；「為什麼」是唯一能推廣到下一個同型 bug 的部分。>
+<Write the mechanism in one sentence, then name **the missing guard**, or the transition that was never legal; "why" is the only part that generalises to the next bug of the same kind.>
 
-<最小修法：移除機制而不是症狀，順帶指出一條宣告式的 guard，讓同一個類別在下一次是失敗的。>
-<說出這個修法不覆蓋什麼，因為沒有邊界的修法只是換個說法的重寫。>
-<修不修是人的決定，而這份 file 給的是機制、pin 與代價。>
+<Minimal fix: remove the mechanism rather than the symptom, and point out a declarative guard that will make the same class fail next time.>
+<State what this fix does not cover, because a fix without boundaries is a rewrite in other words.>
+<Whether to fix is a human decision; this file gives the mechanism, the pin and the cost.>

@@ -1,96 +1,96 @@
-# data — 純 data，以及把非法 input 擋在 input domain 之外
+# data — pure data, and keeping illegal input out of the input domain
 
-data 的原則本身很簡單：**只有 data，沒有行為**。真正需要技巧的是第二件事，也就是用私有 data 把每個元件的 input domain 收窄，讓不合法的 value 根本不存在。
+The principle of data is simple in itself: **only data, no behaviour**. What actually takes skill is the second thing: using private data to narrow each component's input domain so that illegal values cannot exist at all.
 
-## 一、純 data
+## 1. Pure data
 
-data type 只有兩件事：它有哪些 field，以及每個 field 的 type。它沒有 method 可以判斷事情，沒有 I/O，也沒有規則。
+A data type has only two things: which fields it has, and the type of each field. It has no methods that judge things, no I/O, and no rules.
 
-這一層的判斷標準只有一條：type 只描述形狀，判斷不由它承載。一個 type 上如果有會做判斷的 method，行為就藏在 data 裡，而那些行為屬於 component。
+The only criterion for this layer: a type describes only shape; judgement is not carried by it. If a type has a method that judges, behaviour is hidden inside data, and that behaviour belongs to a component.
 
-## 二、私有 data：讓非法 input 在 type 層就不存在
+## 2. Private data: make illegal input not exist at the type level
 
-這一段是 data 模型設計最重要的一個技巧。
+This is the most important technique in data-model design.
 
-每個 component 與 plugin 都可以宣告**只屬於自己的 data type**，用在它自己的 input 與 output 上。私有 type 的目的不是封裝，而是**讓不合法的組合無法被構造出來**；於是 pure function 收到的永遠是合法 value，它內部不需要再檢查。
+Every component and plugin can declare **data types belonging only to itself**, used for its own inputs and outputs. The purpose of a private type is not encapsulation but **making illegal combinations impossible to construct**; then a pure function always receives legal values and needs no checks inside.
 
-這樣做有三種收益：
+This gives three gains:
 
-1. **pure function 保持純淨**：防禦性檢查不再被需要，為了 error input 而長出來的提前返回也不再被需要，所以 function 裡剩下的 branch 全部是真正的業務 branch。
-2. **快**：驗證只在**構造的那一刻**被做一次，同一個 value 被 N 個 function 使用也不必付出 N 次驗證成本，執行路徑上也少掉多餘的條件跳轉。
-3. **可測試**：非法 input 在 type 層就已經被排除，所以測試只需覆蓋合法域內的 branch；測試的 input 空間從「所有可能的 value」被縮小到「合法的 value」，而可測性的提升來自這裡，不是來自更多測試。
+1. **Pure functions stay clean**: defensive checks are no longer needed, early returns grown for error inputs are no longer needed, so every remaining branch in the function is a real business branch.
+2. **Fast**: validation is done once **at the moment of construction**; a value used by N functions does not pay N validation costs, and the execution path loses extra conditional jumps.
+3. **Testable**: illegal input is already excluded at the type level, so tests only cover branches inside the legal domain; the test input space shrinks from "all possible values" to "legal values", and the testability gain comes from here, not from more tests.
 
-### 具體手法
+### Concrete techniques
 
-- **同一件事在不同階段用不同 type**：未驗證的字串與已驗證的位址是兩個 type，而不是同一個 type 加一個「已驗證」的 boolean，因為旗標一旦被加上，非法的組合仍然構造得出來。
-- **互斥的情形用 enum 或 sum type**：不要用三個可為空 value 的 field 表示「可能是 A、B 或 C」，因為可為空 value 的 field 允許「同時是 A 和 B」，而那正是非法 state。
-- **constructor 唯一**：驗證只被寫在 constructor 裡，field 不被公開，外部無法繞過；constructor 回傳成功或失敗，而失敗之後往哪裡去，是 caller 的事。
-- **invariant 掛在 type 上**：非空、範圍、正規化（大小寫、去空白、單位）在建構的時候一次做完，之後任何地方都不重做。
-- **避免原始 type 裸奔**：識別碼、金額、時間各自是一個 type，彼此不可替換，因為三個並排的字串或整數可以互換，而互換之後的 code 仍然看起來正確。
-- **deserialization 就是建構處**：從file、網路或 database 進來的 data，必須走同一個 constructor；外部 input 永遠不可信，而這不是多餘的檢查，這是唯一的一次檢查。
-- **只包會被混淆或被誤用的東西**：把每個整數都包一層，換來的是難讀，不是安全。
-- **會變的驗證規則不進 type**：被 type 保證的是結構性 invariant，也就是非空、範圍與正規化；而「餘額不足不得轉帳」會隨政策改變，它屬於 component 的 state machine。
-- **跨 process 邊界要另外收口**：type 在 serialization 之後就消失了，所以接收端的 constructor 是唯一的防線；假設對面已經驗證過，等於把 invariant 的保證交給別人的 code。
+- **Different types for the same thing at different stages**: an unvalidated string and a validated address are two types, not one type plus a "validated" boolean, because once a flag is added illegal combinations can still be constructed.
+- **Mutually exclusive cases use an enum or sum type**: do not use three nullable fields to mean "possibly A, B or C", because nullable fields allow "both A and B at once", which is exactly an illegal state.
+- **A single constructor**: validation is written only in the constructor, fields are not public, and the outside cannot bypass it; the constructor returns success or failure, and where to go after failure is the caller's business.
+- **Attach invariants to the type**: non-empty, range, normalisation (case, whitespace, units) are all done once at construction and never redone anywhere.
+- **Avoid naked primitive types**: identifiers, amounts and times are each a type and not interchangeable, because three strings or integers side by side can be swapped and code after the swap still looks correct.
+- **Deserialization is construction**: data arriving from a file, network or database must go through the same constructor; external input is never trusted, and this is not an extra check, it is the only check.
+- **Wrap only what will be confused or misused**: wrapping every integer buys unreadability, not safety.
+- **Validation rules that change do not go into the type**: what the type guarantees are structural invariants—non-empty, range and normalisation; "insufficient balance cannot transfer" changes with policy and belongs to a component's state machine.
+- **Close cross-process boundaries separately**: types disappear after serialization, so the receiver's constructor is the only line of defence; assuming the other side already validated hands the invariant guarantee to someone else's code.
 
-## 三、全域 data 模型：與全局 state 相關，但本身沒有 state
+## 3. The global data model: related to global state, but holding no state itself
 
-全域位置放的不是業務 state，而是**每個位置都可能需要的、關於當下世界的那幾個量**，也就是時間戳、request 識別碼、租戶識別碼、版本號與隨機種子。
+The global position holds not business state but **the quantities about the current world that every position may need**: timestamps, request identifiers, tenant identifiers, version numbers and random seeds.
 
-它們的共同點是：這些量**描述全局 state，而本身不持有 state**。時間戳是一個 value，不是「現在」這件事，它由 host 產生並傳進去，而不是讓各層自己去讀 clock。
+What they share: these quantities **describe global state and hold no state themselves**. A timestamp is a value, not "now" itself; it is produced by the host and passed in, rather than each layer reading the clock itself.
 
-要把一個 value 放進全域之前，先問一句話：把它換成別人給的另一個 value，code 的行為應該改變嗎？如果應該改變，它就是 input，定義在全域 type 裡並由 host 傳遞；如果不應該改變，它根本就不該存在。
+Before putting a value in the global position, ask one question: if it were replaced by another value given by someone else, should the code's behaviour change? If it should, it is an input, defined in a global type and passed by the host; if it should not, it should not exist at all.
 
-以下是反例，出現就要修：
+These are counter-examples; fix them when they appear:
 
-- function 內部 call「現在時間」，這既無法測試也無法重現。
-- function 內部取隨機數，結果同上，而且失敗之後無法重放。
-- 全域可變的 singleton，例如 configuration、連線或計數器，那是隱藏 dependency，等於把 parameter 藏在全域。
-- 把業務 state 寄存到全域 data 裡；state 屬於 state machine，而全域 data 只放沒有 state 的量。
+- A function calls "the current time" internally: untestable and unreproducible.
+- A function reads randomness internally: same result, and a failure cannot be replayed.
+- A globally mutable singleton, e.g. configuration, connections or counters: that is a hidden dependency, hiding parameters in the global scope.
+- Parking business state in global data: state belongs to a state machine, and global data holds only quantities with no state.
 
-## 判斷標準：三個可以檢查的問題
+## Criteria: three checkable questions
 
-1. **這個 type 上有行為嗎？** 如果有，它就不是純 data。
-2. **這個 pure function 的 input type，構造得出非法 value 嗎？** 如果構造得出來，就代表 input domain 沒有被收窄，而驗證會散落到每一個 call 點。
-3. **這個全域 value 是 host 產生、其餘位置只讀的嗎？** 如果不是，它就是隱藏 dependency 或者第二個真相。
+1. **Does this type have behaviour?** If so it is not pure data.
+2. **Can an illegal value be constructed for this pure function's input type?** If so the input domain was not narrowed, and validation will scatter to every call site.
+3. **Is this global value produced by the host and read-only everywhere else?** If not, it is a hidden dependency or a second truth.
 
-## 不屬於這裡（以及它該去哪裡）
+## Not here (and where it belongs)
 
-| 東西 | 它該在哪 |
+| Thing | Where it belongs |
 | --- | --- |
-| 判斷、政策、會變的驗證規則 | components 的 state machine |
-| 讀 clock、取隨機、開連線 | host 產生後傳入；implementation 細節在 plugins |
-| 業務 state | state machine，不是 table |
-| cache 與index | plugin 的內部，且可重建 |
-| 第三方 SDK 的 type | 在 plugin 邊界轉換掉，不進共用 type |
-| 只被一處使用的結構 | 那一層的私有 type |
+| Judgement, policy, changing validation rules | a component's state machine |
+| Reading the clock, randomness, opening connections | produced by the host and passed in; implementation details in plugins |
+| Business state | state machine, not a table |
+| Cache and index | a plugin's internals, and rebuildable |
+| Third-party SDK types | converted at the plugin boundary; not in shared types |
+| A structure used in only one place | that layer's private type |
 
-## 失敗模式
+## Failure modes
 
-| 症狀 | 怎麼看出來 | 修法 |
+| Symptom | How it shows | Fix |
 | --- | --- | --- |
-| data 帶行為 | type 上有會做判斷的 method | 把行為搬到 component，type 只留形狀 |
-| 旗標代替 type | 同一個 type 配一個 boolean 表示「已驗證」「已啟用」或「已完成」 | 拆成兩個 type，讓非法的組合構造不出來 |
-| 原始 type 裸奔 | 簽名裡出現三個字串或三個整數，順序一錯就出事 | 各給一個 type，讓互換變成不可能 |
-| 驗證散落各處 | 多個 function 各自檢查同一件事，而條件開始不一致 | 集中到 constructor；function 只收已驗證的 type |
-| function 自己讀 clock 或隨機 | 測試要睡一段時間，或重跑幾次才偶爾失敗 | 改成 parameter 注入，由 host 提供 |
-| 全域 singleton | module 層級的可變靜態 state | 改成連線與設定由 host 組裝後傳入 |
-| deserialization 不驗證 | 外部進來的 data 直接建成 type | 走同一個 constructor；外部 input 一律不可信 |
-| 業務 state 放 data 層 | table 上有「階段」，卻沒有對應的 state machine | state 回到 state machine，data 只記結果 |
-| 派生 value 存成 field | 某個 field 可以由其他 field 推出，而且曾經不同步 | 刪掉 field 改成計算；要效能就標明它是可重建的 cache |
+| Data carries behaviour | A type has a method that judges | Move behaviour to a component; the type keeps only shape |
+| Flags instead of types | One type plus a boolean meaning "validated", "enabled" or "done" | Split into two types so illegal combinations cannot be constructed |
+| Naked primitive types | Three strings or three integers in a signature; one swapped order and it breaks | Give each a type, making interchange impossible |
+| Validation scattered | Several functions each check the same thing and the conditions drift | Centralise in the constructor; functions take only validated types |
+| Functions read the clock or randomness | Tests sleep, or rerun several times before a rare failure | Inject as parameters, provided by the host |
+| Global singleton | Mutable static state at module level | Have the host assemble connections and configuration and pass them in |
+| Deserialization does not validate | External data is turned directly into a type | Go through the same constructor; external input is never trusted |
+| Business state in the data layer | A table has "stage" but no corresponding state machine | State returns to a state machine; data records only results |
+| Derived values stored as fields | A field derivable from other fields, and they have been out of sync | Delete the field and compute it; if performance requires it, mark it as a rebuildable cache |
 
-## 怎麼測這一層
+## How to test this layer
 
-- **rejection test**：故意構造非法的組合，例如空字串、超出範圍、兩個互斥的旗標同時為真，然後確認它**根本構造不出來**；這是這一層的 oracle，它所判斷的就是「拒絕什麼」。
-- **constructor 測試**：每個 constructor 成功一次、失敗一次。這是常數成本，一次寫完。
-- **pure function 測試**：input domain 只剩合法 value，所以只需覆蓋業務 branch；非法 input 不必重測，那是 constructor 的工作。
-- **時間與隨機**：以 parameter 注入，並在測試裡固定它們，於是執行可以重現。
-- **serialization 往返**：寫出之後再讀回，仍然是一個合法的 value，而不合法的會在構造的地方被拒絕。
+- **Rejection test**: deliberately construct illegal combinations, e.g. empty string, out of range, two mutually exclusive flags both true, then confirm they **cannot be constructed at all**; this is the oracle of this layer—it judges "what is rejected".
+- **Constructor test**: one success and one failure per constructor. This is constant cost, written once.
+- **Pure function test**: the input domain has only legal values, so only business branches need covering; illegal inputs need not be retested, that is the constructor's job.
+- **Time and randomness**: inject as parameters and fix them in tests so execution is reproducible.
+- **Serialization round trip**: write out and read back, still a legal value; illegal ones are rejected where they are constructed.
 
-## 對帳清單（agent 可以自己執行）
+## Reconciliation checklist (the agent can run this itself)
 
-- 列出所有 data type，標出帶 method 或帶判斷的那些。
-- 列出所有 pure function 的 input type，逐個問：構造得出非法 value 嗎？
-- 列出簽名中的原始 type（string、integer、boolean），標出可能被混淆的地方。
-- 搜尋 function 內部的「現在時間」「隨機」與全域可變 state 的 call。
-- 列出所有 constructor 與 deserialization 入口，確認外部 input 都經過同一個。
-- 列出可以由其他 data 推出的 field。
+- List every data type and mark those with methods or judgement.
+- List every pure function's input type and ask of each: can an illegal value be constructed?
+- List primitive types in signatures (string, integer, boolean) and mark places where they could be confused.
+- Search for internal calls to "current time", "randomness", and global mutable state.
+- List every constructor and deserialization entry point and confirm external input goes through the same one.
+- List fields derivable from other data.

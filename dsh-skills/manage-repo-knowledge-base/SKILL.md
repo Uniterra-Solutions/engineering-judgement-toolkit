@@ -1,141 +1,140 @@
 ---
 name: manage-repo-knowledge-base
-description: "建立或增量更新 repo 知識庫時，比對 AGENTS.md 的分支變化，只重判受影響的行。"
-version: 2.2.0
-author: Tsz Kin Lai (LaiTszKin), Hermes Agent
+description: "When creating or incrementally updating a repo knowledge base, compare the branch changes in AGENTS.md and re-judge only the affected rows."
 license: MIT
-platforms: [linux, macos, windows]
+compatibility: "Cross-platform (Linux, macOS, Windows); requires only an Agent Skills-compatible host."
 metadata:
-  hermes:
-    tags: [repo-knowledge-base, agents-md, codebase-mapping, mermaid]
-    related_skills: [architecture-design-methodology]
+  author: "Tsz Kin Lai (LaiTszKin), Hermes Agent"
+  version: "2.2.0"
+  tags: "repo-knowledge-base, agents-md, codebase-mapping, mermaid"
+  related-skills: "architecture-design-methodology"
 ---
 
-# 管理 repo 知識庫
+# Managing a Repo Knowledge Base
 
-script 從 syntax tree 找出候選分支，由 agent 判斷**走不同路徑時，caller 看見什麼差異**。已有知識庫時，先用 `--diff` 看差異，不要把舊表刪掉重建。
+The script finds candidate branches from the syntax tree, and the agent judges **what the caller sees differently when taking different paths**. When a knowledge base already exists, first use `--diff` to see the differences; do not delete the old table and rebuild it.
 
-## 先定義會用到的詞
+## Terms used here
 
-- **member**：workspace manifest 列出的單元，例如 cargo 的 crate 與 JS 的 package。
-- **package root**：自己擁有入口點的目錄。深度不使它成為單元，入口點才使它成為單元。
-- **branch**：caller 能夠看出來的決策分歧。
-- **intent**：那一行的行為，也就是 caller 所看到的差異，用一句話寫。
-- **study 區塊**：`<!-- study:begin -->` 與 `<!-- study:end -->` 之間的那一段。script 在裡面維護表格、比對記錄與引用。區塊外的內容由人維護。
+- **member**: a unit listed by the workspace manifest, e.g. a cargo crate or JS package.
+- **package root**: a directory that owns an entry point of its own. Depth does not make a unit; an entry point does.
+- **branch**: a decision divergence the caller can observe.
+- **intent**: the behaviour of that row, i.e. the difference the caller sees, written in one sentence.
+- **study block**: the section between `<!-- study:begin -->` and `<!-- study:end -->`. The script maintains the table, comparison record and citations inside it. Content outside the block is maintained by people.
 
 ## Context
 
-動手之前要確認三件事。
+Confirm three things before starting.
 
-1. **哪一個目錄**：member 或 package root，由入口點決定。根的 `AGENTS.md` 只放 index，不放 branch 表格。
-2. **有沒有舊表**：讀該單元的 `AGENTS.md`。已有 `study` 表格就走增量更新；只有手寫內容才是首次建表。格式見 `assets/AGENTS.template.md`。
-3. **掃描範圍**：沿用原本的單元、語言與 `--include-tests` 設定。用 `uv` 載入 grammar，別用系統的 `python3`。
+1. **Which directory**: a member or a package root, decided by entry points. The root `AGENTS.md` holds only an index, not a branch table.
+2. **Is there an old table**: read that unit's `AGENTS.md`. An existing `study` table means incremental update; only hand-written content means first-time table creation. The format is in `assets/AGENTS.template.md`.
+3. **The scan scope**: keep the original unit, language and `--include-tests` setting. Use `uv` to load the grammar; do not use the system `python3`.
 
-## 用 uv 跑 script
+## Running the script with uv
 
-在 terminal 將 `skill` 設為本 skill 的目錄，`unit` 設為要掃描的單元目錄。以下兩個函式只選符合該單元語言的一個，後文的 `scan` 指同一個函式。
+In the terminal, set `skill` to this skill's directory and `unit` to the unit directory to scan. The two functions below pick only the one matching the unit's language; `scan` later refers to the same function.
 
-Rust：
+Rust:
 
 ```bash
 scan() { uv run --no-project --with tree-sitter --with tree-sitter-rust \
   python "$skill/scripts/branch_map_rust.py" "$unit" "$@"; }
 ```
 
-TypeScript（含 TSX）：
+TypeScript (including TSX):
 
 ```bash
 scan() { uv run --no-project --with tree-sitter --with tree-sitter-typescript \
   python "$skill/scripts/branch_map_ts.py" "$unit" "$@"; }
 ```
 
-首次建表用 `scan --write "$unit/AGENTS.md" --quiet`。script 會在手寫內容之後附加 `study` 區塊。讀取各行的 source，填寫「分支」、「行為（可觀察）」與「例子」，再按下文收尾。
+For first-time table creation use `scan --write "$unit/AGENTS.md" --quiet`. The script appends a `study` block after the hand-written content. Read the source of each row, fill in "branch", "behaviour (observable)" and "example", then finish as described below.
 
-## 已有知識庫：只重建受影響的部分
+## Existing knowledge base: rebuild only the affected part
 
 ```bash
-scan --diff "$unit/AGENTS.md"          # 唯讀，按 id 列出差異
-scan --diff "$unit/AGENTS.md" --json   # 需要程式處理時改用這行，讀 summary 和 delta
+scan --diff "$unit/AGENTS.md"          # read-only; lists differences by id
+scan --diff "$unit/AGENTS.md" --json   # when you need programmatic processing; read summary and delta
 ```
 
-`--diff` 會重掃整個單元，以磁碟上的表格為準，包含尚未 commit 的修改。增量的是表格、標註與 diagram，不是只掃 Git 列出的檔案。先看 `summary.limits` 和 `delta.baseline`，再決定哪些行需要讀 source。
+`--diff` rescans the whole unit, using the table on disk as the baseline, including uncommitted modifications. What is incremental is the table, annotations and diagrams, not just scanning the files Git lists. Look at `summary.limits` and `delta.baseline` first, then decide which rows need their source read.
 
-- `legacy`：舊表只有引用，沒有上一輪的 source 指紋。先核對範圍、重複條件及未配對的行。若有可信的 `generated` commit，另看 `git diff <commit> -- <unit>`，檢查只改了結果的分支；沒有可信版本時，直接核對舊行為與目前的 source。舊版刪過的候選可能再出現。第一次 `--write` 會建立比對記錄，不必重填已配對且未變的標註。
-- `snapshot`：可以比對上次寫入的指紋。若各組差異和 `pending` 都是空的，且相關 helper、設定或資料沒有改變，就不必重寫。
+- `legacy`: the old table has citations only, with no source fingerprints from the previous round. First verify scope, duplicate conditions and unmatched rows. If there is a trustworthy `generated` commit, also look at `git diff <commit> -- <unit>` to check branches that changed only their result; without a trustworthy version, directly compare old behaviour with the current source. Candidates deleted by older versions may reappear. The first `--write` creates the comparison record; matched, unchanged annotations need not be refilled.
+- `snapshot`: fingerprints from the last write can be compared. If all groups' differences and `pending` are empty, and relevant helpers, configuration or data have not changed, there is no need to rewrite.
 
-| `delta` | agent 要做的事 |
+| `delta` | What the agent does |
 | --- | --- |
-| `added` | 讀新位置。新行使用未曾分配的 id；若同時有 `removed`，先確認是否為搬檔或無法唯一配對的舊分支。 |
-| `changed` | 對照 `before` 和 `previous_behaviour`。條件、所在路徑、被比對的值、分支內容或 purity 變動時，原 id 能配對就保留，但行為會清空。重新核對短名與例子。 |
-| `moved` | script 更新行號並保留標註。若 diagram 引用了舊行號，也要更新引用。 |
-| `removed` | 該 id 會進入 `retired`，不再使用。移除 diagram 中失效的 terminal，核對其他引用。 |
-| `pending` | 寫入後仍缺行為的 id，包含上一輪未完成的行。不能只看 `added`。 |
+| `added` | Read the new location. New rows use never-allocated ids; if there is also `removed`, first check whether it is a file move or an old branch that could not be uniquely matched. |
+| `changed` | Compare `before` and `previous_behaviour`. When the condition, path, compared value, branch body or purity changed, keep the original id if it matches, but clear the behaviour. Recheck short names and examples. |
+| `moved` | The script updates line numbers and keeps annotations. If a diagram cites the old line number, update that citation too. |
+| `removed` | That id moves to `retired` and is no longer used. Remove obsolete terminals from the diagram and check other references. |
+| `pending` | Ids still missing behaviour after writing, including unfinished rows from the previous round. Do not look only at `added`. |
 
-確認差異後，執行 `scan --write "$unit/AGENTS.md" --quiet`，只處理待判斷的行。script 會保留 `## Selection paths`，由 agent 更新受影響的入口點。若 `removed` 異常多，先確認掃描範圍，別直接寫入。
+After confirming the differences, run `scan --write "$unit/AGENTS.md" --quiet`, handling only rows awaiting judgement. The script preserves `## Selection paths`; the agent updates affected entry points. If `removed` is unusually large, verify the scan scope first and do not write directly.
 
-**收尾**：確認每一行留白都是因為 caller 看不出差異後，才執行 `scan --write "$unit/AGENTS.md" --prune --quiet`。`--prune` 會移除上次已列出而行為仍空白的候選，記住其指紋；未變的候選不會每次重新出現。本次才新增或改變的行會留給 agent 判斷。最後再跑一次 `--diff`，確認沒有遺漏，並 render 改過的 diagram。
+**Finishing**: only after confirming that every blank row is blank because the caller sees no difference, run `scan --write "$unit/AGENTS.md" --prune --quiet`. `--prune` removes candidates listed last time whose behaviour is still blank and remembers their fingerprints; unchanged candidates do not reappear every time. Rows newly added or changed this time are left for the agent to judge. Finally run `--diff` once more to confirm nothing is missing, and render any changed diagrams.
 
-## 讀取掃描結果
+## Reading scan results
 
-- `scan --json` 列出所有候選。`path_condition` 是所在語法結構帶來的條件，例如 `else if (b)` 要先滿足 `!(a)`。它不推導所有提前回傳、跨函式效果或 `switch` fall-through。`?` 表示可能提前回傳，不一定是 `Err`。
-- `machine!` 的 transition table 每個 cell 一行，`site` 指向該列。不能展開的 macro 計入 `macros_unexpanded`。若行為由 helper、設定或資料表決定，仍要核對這些來源；即使 `--diff` 為空，也不能據此斷言行為不變。
-- `--select`、`--max-files`、`--max-branches` 只供局部查閱，不能搭配 `--diff` 或 `--write`。`--allow-parse-errors` 可供診斷，有 parse error 時不能比對或寫表。
-- exit `0` 表示執行成功，是否有差異要看輸出。`1` 表示參數、範圍或表格有問題，`2` 是缺少 parser，`3` 是找不到單元或檔案，`4` 是讀取或解析失敗。出錯時保留舊表，不得當成零個分支。
+- `scan --json` lists all candidates. `path_condition` is the condition introduced by the enclosing syntactic structure, e.g. `else if (b)` requires `!(a)` first. It does not derive all early returns, cross-function effects, or `switch` fall-through. `?` means a possible early return, not necessarily `Err`.
+- Each cell of a `machine!` transition table is one row, with `site` pointing at that line. Macros that cannot be expanded count toward `macros_unexpanded`. If behaviour is decided by helpers, configuration or data tables, those sources still need checking; an empty `--diff` cannot be taken as proof that behaviour did not change.
+- `--select`, `--max-files` and `--max-branches` are for partial lookup only and cannot be combined with `--diff` or `--write`. `--allow-parse-errors` is available for diagnosis; with parse errors the table cannot be compared or written.
+- Exit `0` means the run succeeded; whether there are differences depends on the output. `1` means a problem with arguments, scope or the table, `2` a missing parser, `3` a unit or file not found, `4` a read or parse failure. On error the old table is preserved and must not be treated as zero branches.
 
-## 七欄，誰填哪一欄
+## Seven columns, who fills which
 
-表頭由 script 寫死，也就是 `| id | 分支 | 行為（可觀察） | 觸發（引用） | site | 例子 | notes |`；欄名不符時，script 會拒絕寫入。
+The table header is fixed by the script: `| id | branch | behaviour (observable) | trigger (citation) | site | example | notes |`; when the column names do not match, the script refuses to write.
 
-| 欄 | 誰填 | 內容 |
+| Column | Who fills it | Content |
 | --- | --- | --- |
-| `id` | script | `B01` 起，永不重編 |
-| 分支 | agent | 短名，兩三個字 |
-| **行為（可觀察）** | **agent** | caller 看到的差異，一句話；這是唯一需要判斷的欄 |
-| 觸發（引用） | script | 原始條件或對應的分支標記（如 `!(a)`、`(default)`） |
+| `id` | script | starting at `B01`; never renumbered |
+| branch | agent | short name, two or three words |
+| **behaviour (observable)** | **agent** | the difference the caller sees, in one sentence; the only column needing judgement |
+| trigger (citation) | script | the original condition or corresponding branch label, e.g. `!(a)`, `(default)` |
 | `site` | script | `path:line` |
-| 例子 | agent | 一個具體 input 或 state，會走到這一支 |
-| `notes` | script 填 `pure`、`state` 或 `impure`，agent 可補 | `cross:`、`unreachable`、`contradicts:` |
+| example | agent | one concrete input or state that takes this branch |
+| `notes` | script fills `pure`, `state` or `impure`; the agent may add | `cross:`, `unreachable`, `contradicts:` |
 
-## 標 intent 的判斷標準
+## Criteria for labelling intent
 
-一行值得留，是因為**caller 能說出它走了哪一邊**：response 或 status code、field、side effect（寫、送、發、刪）、disk 上的 file、metric，或者 failure mode。
+A row is worth keeping because **the caller can say which side it took**: response or status code, field, side effect (write, send, emit, delete), a file on disk, a metric, or a failure mode.
 
-查證後確認 caller 看不出差異，才留空交給 `--prune`。典型的是 log level、內部 cache 命中、防禦性的 `assert`、公開面不可能觸發的 null check，以及只換了內部 helper 的條件。分類與措辭在 `references/branches.md`。
+Only after verifying that the caller sees no difference, leave it blank for `--prune`. Typical examples are log level, internal cache hits, defensive `assert`s, null checks unreachable from the public surface, and conditions that only switch an internal helper. Classification and wording are in `references/branches.md`.
 
-`notes` 的三個 value 是對條件直接讀取內容的靜態判斷，不代表已追蹤所有資料來源：
+The three `notes` values are static judgements about what the condition directly reads, and do not mean every data source has been traced:
 
-- **`pure`**：未發現外部讀取。若條件使用區域 variable，要確認其值如何取得。
-- **`state`**：觸發讀 `self.*` 或 `this.*`，所以要說明是哪一個 field，以及那個 state 在別處被設定。
-- **`impure`**：觸發讀了 call 之外的東西，例如 configuration、clock 或別的 module。**這種行的觸發回答不完**，`notes` 要補上缺的擁有者，不要裝作它由 input 決定。
+- **`pure`**: no external read was found. If the condition uses a local variable, confirm how its value was obtained.
+- **`state`**: the trigger reads `self.*` or `this.*`, so state which field it is and where that state is set elsewhere.
+- **`impure`**: the trigger reads something beyond the call, e.g. configuration, a clock, or another module. **The trigger of such a row cannot be fully answered**; `notes` must add the missing owner rather than pretend it is decided by the input.
 
-## Diagram
+## Diagrams
 
-每一個入口點畫一張 `flowchart`，node 的 id 來自分支表，而表格的每一行恰好是一個 terminal。形狀、template、可攜性，以及「render 不了就不是 diagram」，都在 `references/diagrams.md`。
+Draw one `flowchart` per entry point; node ids come from the branch table, and every row of the table is exactly one terminal. Shapes, templates, portability, and "unrendered is not a diagram" are all in `references/diagrams.md`.
 
-## 不得做的事
+## Must not do
 
-| 不得做的事 | 原因 |
+| Must not do | Reason |
 | --- | --- |
-| 手改 `id`、`site`、觸發、`branch-map` 或 `retired` 記錄 | 下一次比對要靠這些欄位識別分支與已排除的候選 |
-| 留著標不出 intent 的行 | 它就是假 branch；留著只讓表格看起來完整，實際上不可用 |
-| 手動重編號 | diagram 的 terminal 與所有引用都指向別的 branch，而且不會報錯 |
-| 把 script 的 stdout 貼進 `AGENTS.md` | 那是下界與處置清單，不是表格 |
-| 動 `study` 區塊之外的手寫內容 | 那一部分是有維護者的 |
-| 順手修 code | 這份地圖是唯一的改動 |
-| 未 render 就接受 mermaid | lint 不是 render |
+| Hand-edit `id`, `site`, trigger, `branch-map` or `retired` records | The next comparison relies on these fields to identify branches and excluded candidates |
+| Keep rows whose intent cannot be stated | They are false branches; keeping them only makes the table look complete while being unusable |
+| Renumber by hand | Diagram terminals and all citations point at other branches, and nothing reports an error |
+| Paste script stdout into `AGENTS.md` | That is a lower bound and a disposition list, not the table |
+| Touch hand-written content outside the `study` block | That part has a maintainer |
+| Fix code in passing | This map is the only change |
+| Accept mermaid without rendering it | Lint is not render |
 
-## 四種特別的情況
+## Four special cases
 
-- **語言沒有 parser**：只能人工。表格由人寫，但格式相同，`id`、觸發與 `site` 照樣要有。
-- **行為住在 data 裡**（policy table、routing table、registry）：掃描看起來很稀疏，而那份稀疏本身就是資訊。
-- **沒有入口點也沒有 manifest 的目錄**：它不成為一個單元，屬於上面那一份。
-- **只有單一 branch 的目錄**：合併到父層那一份。
+- **No parser for the language**: manual only. People write the table, but the same format applies; `id`, trigger and `site` are still required.
+- **Behaviour lives in data** (policy table, routing table, registry): the scan looks sparse, and that sparseness is itself information.
+- **A directory with no entry point and no manifest**: it is not a unit; it belongs to the one above.
+- **A directory with only a single branch**: merge it into its parent's table.
 
-## 自檢
+## Self-check
 
-- 每一個入口點都有 default 行，也就是什麼都不匹配時走的那一支。
-- 每一行的「行為」都寫得出 caller 看到什麼。
-- 沒有標 intent 的行：零。
-- `impure` 的行，`notes` 寫出了缺的擁有者。
-- 表格的每一個 `id` 在 diagram 上恰好是一個 terminal。
-- 每一個 mermaid 區塊都 render 過。
+- Every entry point has a default row, the branch taken when nothing matches.
+- Every row's "behaviour" states what the caller sees.
+- Rows without labelled intent: zero.
+- For `impure` rows, `notes` states the missing owner.
+- Every `id` in the table is exactly one terminal in the diagram.
+- Every mermaid block has been rendered.

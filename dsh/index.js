@@ -1,5 +1,5 @@
 /**
- * The DeepSeek Harness skill provider: registers the bundled `pdd-<name>` skills from the generated `dsh-skills/` mirror.
+ * The DeepSeek Harness skill provider: registers the bundled `engineering-judgement-toolkit-<name>` skills from the generated `dsh-skills/` mirror.
  *
  * `dsh-skills/` is a generated mirror of the repo's `skills/` tree; never edit it by
  * hand — edit `skills/` and run scripts/build-agent-plugin.py. The discovery and
@@ -12,7 +12,7 @@
  * dropped into `<DSH_HOME>/skills` wins and an override stays possible without uninstalling.
  *
  * Why not the obvious alternative: letting the host discover the files directly cannot
- * express the `pdd-` prefix the dsh registry requires, nor keep the description the model
+ * express the `engineering-judgement-toolkit-` prefix the dsh registry requires, nor keep the description the model
  * routes on in step with the body. The cost is a provider that owns that split.
  */
 
@@ -21,13 +21,13 @@ import { createProvider } from '../core/dsh_provider.mjs'
 
 const provider = createProvider({
   skillsDir: fileURLToPath(new URL('../dsh-skills/', import.meta.url)),
-  prefix: 'pdd-',
-  providerName: 'pdd',
+  prefix: 'engineering-judgement-toolkit-',
+  providerName: 'engineering-judgement-toolkit',
   rank: 600,
 })
 
 /** Cordis plugin name. */
-export const name = 'pdd-skills'
+export const name = 'engineering-judgement-toolkit-skills'
 /** The skill registry the provider registers against. */
 export const inject = ['skills']
 

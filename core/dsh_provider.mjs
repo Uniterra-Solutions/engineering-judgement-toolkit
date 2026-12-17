@@ -41,7 +41,7 @@ export function splitSkill(text) {
 /**
  * Build a provider over one generated skill tree.
  * @param options.skillsDir - absolute path to the generated skill directory
- * @param options.prefix - registry prefix, e.g. `pdd-`
+ * @param options.prefix - registry prefix, e.g. `engineering-judgement-toolkit-`
  * @param options.providerName - the provider identity reported to the registry
  * @param options.rank - registration rank; lower ranks win a duplicate name
  */

@@ -1,6 +1,6 @@
-# The pdd bundle patch: one loader row, whose plugin registers the bundled skills on ctx.skills
-# as `pdd-<name>`. The row's `name` MUST equal package.json's `name` — it is the specifier the
+# The engineering-judgement-toolkit bundle patch: one loader row, whose plugin registers the bundled skills on ctx.skills
+# as `engineering-judgement-toolkit-<name>`. The row's `name` MUST equal package.json's `name` — it is the specifier the
 # loader resolves and the identity the client-modules scan reads.
 - insert:
-    - id: pdd-skills
-      name: "pdd-software-development"
+    - id: engineering-judgement-toolkit-skills
+      name: "engineering-judgement-toolkit"

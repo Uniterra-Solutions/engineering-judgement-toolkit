@@ -20,7 +20,7 @@ from _branchmap import digest
 BLOCK_BEGIN = "<!-- study:begin -->"
 BLOCK_END = "<!-- study:end -->"
 SECTION = "## Branches"
-TABLE_HEADER = "| id | 分支 | 行為（可觀察） | 觸發（引用） | site | 例子 | notes |"
+TABLE_HEADER = "| id | branch | behaviour (observable) | trigger (citation) | site | example | notes |"
 TABLE_RULE = "| --- | --- | --- | --- | --- | --- | --- |"
 RETIRED = re.compile(r"<!--\s*retired:\s*([^>]*?)\s*-->")
 GENERATED = re.compile(r"<!--\s*generated:.*?-->")
@@ -64,7 +64,7 @@ def parse_rows(lines: list[str]) -> list[dict]:
     for line in lines:
         cells = split_row(line)
         if len(cells) != COLUMNS or not re.fullmatch(r"B[0-9]+", bare(cells[0])):
-            raise ValueError("Branches 表格的欄數或 id 不符，保留原檔")
+            raise ValueError("Branches table has the wrong column count or id; keeping the original file")
         rows.append({
             "id": bare(cells[0]),
             "branch": cells[1],
@@ -249,17 +249,17 @@ def update(path, branches, opts):
     nl = "\r\n" if "\r\n" in text else "\n"
     if BLOCK_BEGIN not in text and BLOCK_END not in text:
         if opts["diff"]:
-            raise ValueError("找不到 study 區塊，請先用 --write 建表")
+            raise ValueError("no study block found; create the table with --write first")
         head = text if not text or text.endswith("\n") else text + nl
         if head.strip():
             head += nl
         tail = nl
         lines = ["", "", SECTION, "", TABLE_HEADER, TABLE_RULE, "", "## Selection paths", "",
-                 "<!-- 每個入口點一張 flowchart TD；節點 id 來自分支表。 -->"]
+                 "<!-- one flowchart TD per entry point; node ids come from the branch table. -->"]
         baseline = "new"
     else:
         if text.count(BLOCK_BEGIN) != 1 or text.count(BLOCK_END) != 1:
-            raise ValueError("study 標記不完整或重複，保留原檔")
+            raise ValueError("study markers are incomplete or duplicated; keeping the original file")
         head, rest = text.split(BLOCK_BEGIN)
         block, tail = rest.split(BLOCK_END)
         lines = block.splitlines()
@@ -267,10 +267,10 @@ def update(path, branches, opts):
 
     headers = [i for i, line in enumerate(lines) if line.strip() == TABLE_HEADER]
     if len(headers) != 1:
-        raise ValueError("找不到唯一的七欄 Branches 表頭，保留原檔")
+        raise ValueError("no single seven-column Branches header found; keeping the original file")
     start = headers[0]
     if start + 1 >= len(lines) or not re.fullmatch(r"\|(?:\s*:?---+:?\s*\|){7}", lines[start + 1].strip()):
-        raise ValueError("Branches 表格分隔行不符，保留原檔")
+        raise ValueError("Branches table separator row does not match; keeping the original file")
     end = start + 2
     while end < len(lines) and lines[end].strip().startswith("|"):
         end += 1
@@ -283,23 +283,23 @@ def update(path, branches, opts):
             retired.extend(t.strip() for t in match[1].split(",") if t.strip())
         if line.strip().startswith(SNAPSHOT):
             if baseline == "snapshot":
-                raise ValueError("branch-map 記錄重複，保留原檔")
+                raise ValueError("duplicate branch-map record; keeping the original file")
             snapshot = json.loads(line.strip()[len(SNAPSHOT):].removesuffix(" -->"))
             if not isinstance(snapshot, dict) or not isinstance(snapshot.get("rows"), dict):
-                raise ValueError("branch-map 記錄不完整，保留原檔")
+                raise ValueError("incomplete branch-map record; keeping the original file")
             if snapshot.get("version") != 1 or snapshot.get("mode") != mode:
-                raise ValueError("掃描範圍或版本不符，請確認 unit、語言與 --include-tests")
+                raise ValueError("scan scope or version mismatch; check unit, language and --include-tests")
             baseline = "snapshot"
     ids = [r["id"] for r in existing]
     if len(set(ids + retired)) != len(ids + retired) or any(not re.fullmatch(r"B[0-9]+", i) for i in retired):
-        raise ValueError("id 重複或格式不符，保留原檔")
+        raise ValueError("duplicate or malformed id; keeping the original file")
     if baseline == "legacy":
         extensions = (".rs",) if opts["language"] == "rust" else (".ts", ".tsx", ".cts", ".mts")
         if any(not row["site"].rsplit(":", 1)[0].endswith(extensions) for row in existing):
-            raise ValueError("舊表格含其他語言的 site，請核對掃描範圍")
+            raise ValueError("legacy table contains a site in another language; verify the scan scope")
     if baseline == "snapshot":
         if set(ids) != set(snapshot["rows"]):
-            raise ValueError("表格與 branch-map 的 id 不一致，保留原檔")
+            raise ValueError("table and branch-map ids disagree; keeping the original file")
         for row in existing:
             row["owner"], row["stamp"] = snapshot["rows"][row["id"]]
 

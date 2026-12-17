@@ -1,16 +1,19 @@
-name: pdd
-version: 5.1.0
+name: engineering-judgement-toolkit
+version: 6.0.0
 description: >
-  Proposition-Driven Development — the knowledge a change is held to before it is believed.
-  pdd:architecture-design-methodology describes a program as four positions and places every decision in
+  Engineering Judgement Toolkit — five skills for making and checking engineering decisions.
+  engineering-judgement-toolkit:architecture-design-methodology describes a program as four positions and places every decision in
   one of five layers, judging a structure by which answer set each layer's state set is built from, and
   telling each position how it is tested.
-  pdd:search-based-crash-reproduction fixes the assertion first, then reverses the guards a result needs. pdd:algorithmic-optimize-methodology replaces the cost function rather than the constant —
-  naming the technique and the new curve, and proving both on a measured scale curve. pdd:manage-repo-knowledge-base writes each unit's observable branches into AGENTS.md
-  from a syntax-tree scan, leaving only the intent to be judged. pdd:explain-to-non-technician re-states a
+  engineering-judgement-toolkit:search-based-crash-reproduction fixes the assertion first, then reverses the guards a result needs.
+  engineering-judgement-toolkit:algorithmic-optimize-methodology replaces the cost function rather than the constant —
+  naming the technique and the new curve, and proving both on a measured scale curve.
+  engineering-judgement-toolkit:manage-repo-knowledge-base writes each unit's observable branches into AGENTS.md
+  from a syntax-tree scan, leaving only the intent to be judged.
+  engineering-judgement-toolkit:explain-to-non-technician re-states a
   design in the reader's own world, so someone outside software can decide with it.
 author: Uniterra Solutions Ltd.
 license: MIT
-homepage: https://github.com/Uniterra-Solutions/pdd-software-development
+homepage: https://github.com/Uniterra-Solutions/engineering-judgement-toolkit
 provides_tools: []
 provides_hooks: []

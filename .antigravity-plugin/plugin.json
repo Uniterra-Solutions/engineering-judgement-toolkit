@@ -1,29 +1,42 @@
 {
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
-  "name": "pdd",
-  "displayName": "PDD — Proposition-Driven Development",
-  "version": "5.1.0",
-  "description": "Proposition-Driven Development: skills that judge a structure by position, verify each requirement against the code, review whether the tests establish it, and map a repository into AGENTS.md.",
+  "name": "engineering-judgement-toolkit",
+  "displayName": "Engineering Judgement Toolkit",
+  "version": "6.0.0",
+  "description": "Engineering Judgement Toolkit: five skills for engineering judgement — architecture design, repository knowledge-base mapping, search-based crash reproduction, algorithmic optimization, and explaining a design to a non-technician.",
+  "logo": "assets/icon.png",
   "suggestedPrompts": [
-    "Show each requirement holds against the code with pdd:verify",
-    "Audit whether the tests establish the requirements with pdd:review",
-    "Map this repository into AGENTS.md with pdd:study"
+    "Choose an architecture or explain a design with engineering-judgement-toolkit:architecture-design-methodology and engineering-judgement-toolkit:explain-to-non-technician",
+    "Map this repository into AGENTS.md with engineering-judgement-toolkit:manage-repo-knowledge-base",
+    "Reproduce this crash or prove a speedup with engineering-judgement-toolkit:search-based-crash-reproduction and engineering-judgement-toolkit:algorithmic-optimize-methodology"
   ],
   "author": {
     "name": "Uniterra Solutions Ltd.",
     "url": "https://github.com/Uniterra-Solutions"
   },
-  "homepage": "https://github.com/Uniterra-Solutions/pdd-software-development",
-  "repository": "https://github.com/Uniterra-Solutions/pdd-software-development",
+  "homepage": "https://github.com/Uniterra-Solutions/engineering-judgement-toolkit",
+  "repository": "https://github.com/Uniterra-Solutions/engineering-judgement-toolkit",
   "license": "MIT",
   "keywords": [
-    "pdd",
-    "prd",
-    "planning",
-    "decomposition",
-    "verification",
+    "agent-skills",
+    "agent-plugins",
+    "engineering-judgement",
+    "software-engineering",
+    "ai-agents",
+    "ai-coding",
+    "developer-tools",
     "code-review",
-    "agents-md",
-    "spec-driven-development"
+    "property-based-testing",
+    "architecture",
+    "debugging",
+    "claude-code",
+    "claude-skills",
+    "codex",
+    "grok",
+    "muse-code",
+    "hermes-agent",
+    "dsh-plugin",
+    "pi-package",
+    "antigravity"
   ]
 }

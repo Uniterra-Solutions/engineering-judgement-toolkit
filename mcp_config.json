@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "catalog": {
+    "engineering-judgement-toolkit-catalog": {
       "command": "python3",
       "args": ["${PLUGIN_ROOT}/core/mcp_server.py"],
       "env": {

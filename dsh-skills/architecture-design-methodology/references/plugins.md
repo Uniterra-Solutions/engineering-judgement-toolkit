@@ -1,99 +1,99 @@
-# plugins — 偶然複雜度；外部只透過任務 state machine 呼叫它
+# plugins — accidental complexity; called from outside only through a task state machine
 
-plugin 是承載**偶然複雜度**的地方，因為換掉它之後 problem statement 仍然成立。也正因為它會被換掉，它的內部形狀與它的呼叫方式必須被分開設計。
+A plugin is where **accidental complexity** lives, because the problem statement still holds after replacing it. Precisely because it will be replaced, its internal shape and the way it is called must be designed separately.
 
-這裡有兩個技巧，一個對內，一個對外：
+There are two techniques here, one internal and one external:
 
-- 對內，業務判斷全部被寫成 pure function。
-- 對外，以任務 state machine 宣告，而任何外部元件的 call 都經由它。
+- Internally, all business judgement is written as pure functions.
+- Externally, it is declared as a task state machine, and every call from external components goes through it.
 
-## 一、對內：業務判斷都是 pure function
+## 1. Internal: all business judgement is pure functions
 
-plugin 裡真正含判斷的部分，例如該不該 retry、這個回應算成功還是失敗、這批 data 要切成幾段，全部被寫成 pure function，從 input 到 output，不碰 I/O。
+The parts of a plugin that actually contain judgement—whether to retry, whether this response counts as success or failure, how many segments to cut this data into—are all written as pure functions from input to output, never touching I/O.
 
-I/O 則被留在外面那一小段：收 data、送 data 與等待都在那裡發生。這樣切開之後有三個結果：
+I/O stays in a small outer layer: receiving data, sending data and waiting all happen there. This split gives three results:
 
-- **可以被 exhaustive testing 覆蓋**：pure function 的 input 空間可以被列舉，或者被 property-based test 覆蓋；而混在 I/O 裡的判斷，只能靠模擬整個外部世界才測得到。
-- **快**：沒有等待的判斷，跑幾萬次也只是幾萬次 function call。
-- **可替換**：協定換了，要改的是外面負責收發的那一小段，而判斷不動。
+- **Coverable by exhaustive testing**: a pure function's input space can be enumerated or covered by property-based tests; judgement mixed into I/O can only be tested by simulating the whole external world.
+- **Fast**: judgement without waiting, run tens of thousands of times, is just tens of thousands of function calls.
+- **Replaceable**: when the protocol changes, what changes is the small outer send/receive part, and judgement does not move.
 
-## 二、對外：用任務 state machine 宣告
+## 2. External: declare with a task state machine
 
-**data 本身沒有 state，有 state 的永遠是流程。** 被這一條所決定的，是 plugin 對外該交出什麼：不是一堆旗標，也不是一個「我做到哪了」的 field，而是一台**任務 state machine**（task machine），由它宣告這個任務本身有哪些 state、哪些 event 能推進它。
+**Data itself has no state; what has state is always a process.** What this decides is what a plugin hands to the outside: not a pile of flags, nor an "how far have I got" field, but a **task state machine** (task machine) declaring which states this task has and which events can advance it.
 
-宣告之後，implementation 不必被外部 caller 認識，三件事就已經被知道：
+Once declared, the implementation need not be known to external callers, and three things are already known:
 
-- 這個任務現在在哪一個階段。
-- 此刻還能發生什麼 event，以及不會發生什麼。
-- 失敗是不是終態，以及能不能再試。
+- Which stage the task is in now.
+- Which events can occur now, and which will not.
+- Whether failure is a terminal state, and whether it can be tried again.
 
-plugin 的對外 interface 因此是「一台機器」而不是「一組 function」，因為 function 所說得出來的只有「你可以叫我」，而機器所說得出來的才是「你叫我之後會經歷什麼」。
+A plugin's external interface is therefore "a machine" rather than "a set of functions", because a function can only say "you can call me", while a machine says "this is what you will go through after calling me".
 
-被 state machine 所宣告的是**流程 state**，不是內部 data。內部的中間 variable、cache 與 connection pool 都留在裡面，外部看不到也不需要看到，因為內部 state 一旦被外洩出去，implementation 就被寫進了 interface。
+What the state machine declares is **process state**, not internal data. Intermediate variables, caches and connection pools all stay inside, invisible and unnecessary to the outside, because once internal state leaks out, the implementation is written into the interface.
 
-## 三、任何外部元件都透過任務 state machine 呼叫 plugin
+## 3. Every external component calls a plugin through its task state machine
 
-這是消滅與外部複雜度耦合的關鍵。
+This is the key to eliminating coupling with external complexity.
 
-偶然複雜度的 implementation 細節一定會變，例如協定改版、SDK 升版、error 碼重編、timeout 調整。任何**直接**接上這些細節的 caller，都會被綁在當前的 implementation 上，於是換一個 plugin 就要改 caller；而那一改，本質複雜度的那一側就被偶然複雜度所污染，而這正是分層要防的事。
+Accidental complexity's implementation details always change: protocol revisions, SDK upgrades, error-code renumbering, timeout adjustments. Any caller **directly** attached to those details is bound to the current implementation, so replacing a plugin means changing the caller; and that change pollutes the essential-complexity side with accidental complexity, which is exactly what layering is meant to prevent.
 
-改成透過任務 state machine 呼叫之後，耦合被削到只剩 declaration：
+Calling through the task state machine reduces coupling to just the declaration:
 
-- event 由 caller 送出，而**state 與結果分類**由 caller 收到，也就是成功、可 retry 的失敗、不可 retry 的失敗，或不可判定。
-- 不用被知道、也不需要被知道的是：用的是哪個 SDK、內部 retry 幾次、timeout 設多少。
-- 換 plugin 的時候 declaration 不變，所以 caller 一個字都不動。
+- Events are sent by the caller, and **state and result class** are received by the caller: success, retryable failure, non-retryable failure, or undecidable.
+- What need not and must not be known: which SDK is used, how many internal retries, how the timeout is set.
+- When a plugin is replaced the declaration is unchanged, so the caller changes not a word.
 
-由此有三條推論，每一條都可以拿來檢查現存的 code：
+Three corollaries follow, each usable to check existing code:
 
-- **plugin 的 type 不得被 component 命名**，component 只讀 host 傳進來的 value。
-- **host 只做 wiring**：兩邊由它接起來，value 由它傳過去，而 plugin 的內部 function 不由它直接 call。
-- **plugin 之間不得互相 call**，需要組合的時候由 component 編排。
+- **A plugin's types must not be named by a component**; a component reads only values passed in by the host.
+- **The host only does wiring**: it connects both sides and passes values, and does not call the plugin's internal functions directly.
+- **Plugins must not call each other**; when composition is needed, a component arranges it.
 
-## 判斷標準：三個可以檢查的問題
+## Criteria: three checkable questions
 
-1. **換掉它之後，problem statement 是否仍然成立？** 如果不成立，它就是業務規則，屬於 component。
-2. **它的判斷是不是都在 pure function 裡？** 如果有判斷埋在 I/O 與等待之間，就把它拆開：判斷抽成 pure function，I/O 只留下收發。
-3. **外部有沒有任何一處直接 call 它的具體 function，或者命名它的 type？** 如果有，耦合就沒有消滅，只是換了一個位置。
+1. **After replacing it, does the problem statement still hold?** If not, it is a business rule and belongs to a component.
+2. **Is all its judgement inside pure functions?** If judgement is buried between I/O and waiting, split it out: extract judgement into pure functions and leave only sending and receiving in I/O.
+3. **Does any external place call its concrete functions directly or name its types?** If so coupling is not eliminated, only moved.
 
-## 不屬於這裡（以及它該去哪裡）
+## Not here (and where it belongs)
 
-| 東西 | 它該在哪 |
+| Thing | Where it belongs |
 | --- | --- |
-| 業務規則與政策 | components |
-| 跨 implementation 的編排（先 A 後 B） | components |
-| 共用 data 的寫入 | host |
-| 另一個 plugin 的行為 | 不可依賴；需要組合時由 component 編排 |
-| 時序決策（多久 retry、何時放棄） | 可以是 plugin 的內部，但必須回報成結果分類，不得把時間洩漏給上層 |
-| 只用在這個 plugin 的輔助 type | 這個 plugin 的私有 declaration，不進共用 type |
+| Business rules and policy | components |
+| Orchestration across implementations (A before B) | components |
+| Writing shared data | host |
+| Another plugin's behaviour | must not depend on it; when composition is needed, a component arranges it |
+| Timing decisions (how long to retry, when to give up) | may be internal to a plugin, but must be reported as a result class; must not leak time upward |
+| Helper types used only by this plugin | this plugin's private declaration; not in shared types |
 
-## 失敗模式
+## Failure modes
 
-| 症狀 | 怎麼看出來 | 修法 |
+| Symptom | How it shows | Fix |
 | --- | --- | --- |
-| 判斷埋在 I/O 裡 | 測試要起真服務、要等 timeout，才測得到「該不該 retry」 | 判斷抽成 pure function，I/O 只負責收發 |
-| 任務 state machine 只是形式 | 對外只有一個 `run()`，沒有宣告 state，而進度只好被 caller 自己猜 | 宣告 state 與 event；進度是宣告出來的，不是猜出來的 |
-| 內部 state 外洩 | interface 回傳內部的中間 variable 或 connection object | 只交出 state、event 與結果分類 |
-| 外部直接接上 implementation | plugin 的 type 被 component 或 host 命名、內部 function 被 call | 改走任務 state machine；type 在邊界轉換掉 |
-| plugin 爆炸 | 每個小差異一個 plugin，而 interface 幾乎相同 | 按**變化的原因**分，不按 implementation 分 |
-| 空洞 plugin | 整個file只有一個轉發 function | 併回 component，或直接用上游套件 |
-| 假的可替換 | interface 存在，但只有一個 implementation 而且永遠不會換 | 刪掉 interface；多一層邊界要付 declaration 與傳 value 的成本 |
-| 互相 call | 一個 plugin 依賴另一個 plugin | 拆開，由 component 編排 |
-| SDK type 洩漏 | 上層的簽名出現第三方 type | 在邊界轉換；上層只認自己定義的 input 與結果 |
-| 時間洩漏 | timeout 或 backoff 被上層自己算，只為了等它 | plugin 回報結果分類，而等待是它的內部 |
+| Judgement buried in I/O | Testing "should it retry" requires starting a real service and waiting for a timeout | Extract judgement into pure functions; I/O only sends and receives |
+| Task state machine only nominal | Only one `run()` externally, no state declared, so the caller guesses progress | Declare state and event; progress is declared, not guessed |
+| Internal state leaks | The interface returns an internal intermediate variable or connection object | Hand out only state, event and result class |
+| Externally attached to implementation | A plugin's types are named by a component or host, internal functions called | Go through the task state machine; convert types at the boundary |
+| Plugin explosion | One plugin per tiny difference, with almost identical interfaces | Split by **cause of change**, not by implementation |
+| Hollow plugin | The whole file is one forwarding function | Merge back into the component, or use the upstream package directly |
+| Fake replaceability | An interface exists, but has only one implementation that will never change | Delete the interface; an extra boundary costs a declaration and passing values |
+| Calling each other | One plugin depends on another plugin | Split; let a component arrange them |
+| SDK types leak | Third-party types appear in upper-layer signatures | Convert at the boundary; upper layers recognise only their own inputs and results |
+| Time leaks | Timeout or backoff is computed by the upper layer just to wait for it | The plugin reports a result class; waiting is its internal matter |
 
-## 怎麼測這一層
+## How to test this layer
 
-- **pure function 的 exhaustive testing**：判斷被抽出來之後，用 exhaustive testing 或 property-based test 覆蓋它的 input 空間。這是這一層最有價值的一批測試，因為它們快、穩，而且不需要外部世界。
-- **contract test**：同一組 event 與期望的 state 轉移、結果分類，對每一個 plugin 都跑一次；換 implementation 的時候契約不動。
-- **record and replay**：把一次真實的互動錄下來，包括 request 與 response，重放的時候就不需要外部系統；這是這一層的 oracle，也就是被錄下來的那個真實案例。
-- **失敗注入**：timeout、拒絕、error 格式、部分成功各跑一次，因為 error 路徑比成功路徑更需要證據。
-- **可控 clock**：所有與時間有關的行為都用可以控制的 clock 來測，不用真的等。
+- **Exhaustive testing of pure functions**: once judgement is extracted, cover its input space with exhaustive or property-based tests. This is the most valuable batch of tests at this layer because they are fast, stable and need no external world.
+- **Contract test**: run the same set of events, expected state transitions and result classes against every plugin; replacing an implementation does not change the contract.
+- **Record and replay**: record one real interaction, request and response; replaying needs no external system. This is the oracle of this layer: the recorded real case.
+- **Failure injection**: run timeout, refusal, error format and partial success once each, because error paths need more evidence than success paths.
+- **Controllable clock**: all time-related behaviour is tested with a clock you can control, without really waiting.
 
-## 對帳清單（agent 可以自己執行）
+## Reconciliation checklist (the agent can run this itself)
 
-- 列出 plugin 裡的每一段判斷，標出沒有被寫成 pure function 的那些。
-- 列出對外 interface，檢查它有沒有宣告 state 與 event，並標出只有 `run()` 的。
-- 搜尋外部（component、host）對 plugin type 與內部 function 的引用。
-- 列出 plugin 的 dependency，標出指向另一個 plugin 或 host 的邊。
-- 檢查上層的簽名是否出現第三方 type。
-- 對每個 plugin 跑同一組 contract test，並記錄結果是否一致。
+- List every piece of judgement in the plugin and mark those not written as pure functions.
+- List the external interface and check whether it declares state and event; mark those with only `run()`.
+- Search external references (component, host) to plugin types and internal functions.
+- List the plugin's dependencies and mark edges pointing to another plugin or the host.
+- Check whether third-party types appear in upper-layer signatures.
+- Run the same contract test against each plugin and record whether the results agree.

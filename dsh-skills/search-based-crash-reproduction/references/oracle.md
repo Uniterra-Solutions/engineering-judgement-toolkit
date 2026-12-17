@@ -1,81 +1,81 @@
-# assertion：怎麼立、怎麼驗、什麼不能斷
+# assertion: how to write it, how to check it, what it cannot establish
 
-assertion 是這個技能的地基。它寫錯了，後面每一步都會「成功」，因為你會找到一條真的走到失敗點的路徑，然後把它當成這個 bug 的原因。
+The assertion is the foundation of this skill. If it is wrong, every step after it will "succeed", because you will find a path that really reaches the failure point and then treat it as the cause of this bug.
 
-## assertion 讀什麼
+## What the assertion reads
 
-它只讀 caller 拿得到的東西：
+It reads only what the caller can get:
 
-| 面 | 讀法 |
+| Surface | How to read it |
 | --- | --- |
-| 回傳 value | value 本身、type，以及 `Option`／`Result` 的變體 |
-| exception | type 加上 message 的**結構**（見下） |
-| error code／status code | value，以及 body 的關鍵 field |
-| 寫入的 bytes | file、socket 與 database row 的內容 |
-| process 的退出碼與 stderr 的形狀 | CLI 與 worker |
-| 副作用 | 發出幾次 request、寫了幾列、送了幾則訊息 |
+| Return value | the value itself, its type, and the `Option`/`Result` variant |
+| Exception | type plus the **structure** of the message (see below) |
+| Error code / status code | the value, and key fields of the body |
+| Written bytes | contents of files, sockets and database rows |
+| Process exit code and the shape of stderr | CLI and worker |
+| Side effects | how many requests were sent, how many rows written, how many messages emitted |
 
-不讀的東西是：內部 state、區域 variable、呼叫了哪一個 function、走了哪一個 branch，以及 log。
+What it does not read: internal state, local variables, which function was called, which branch was taken, and logs.
 
-## fingerprint 怎麼組
+## How to compose the fingerprint
 
-fingerprint 是 assertion 裡「算重現」的那一部分，而**必要元素與偶然元素要分開**：
+The fingerprint is the part of the assertion that "counts as reproduced", and **necessary and accidental elements must be separated**:
 
-| 元素 | 必要 | 偶然（不要當 fingerprint） |
+| Element | Necessary | Accidental (do not use as fingerprint) |
 | --- | --- | --- |
-| exception type | 是 | — |
-| message | 結構：正則或子串 | 絕對路徑、thread id、時間戳、指標位址 |
-| stack trace | function 名加 file 名 | 行號（會漂）與內聯層級 |
-| error code | 是 | message 文字 |
-| assert id | 是 | assertion 裡的字面值本身 |
+| Exception type | yes | — |
+| Message | structure: regex or substring | absolute paths, thread ids, timestamps, pointer addresses |
+| Stack trace | function name plus file name | line numbers (they drift) and inline depth |
+| Error code | yes | message text |
+| Assert id | yes | the literal value inside the assertion itself |
 
-**message 含路徑、時間或位址的時候，不要整串比對**：換一台機器、換一個時區就會失敗，而那不是重現，是脆弱。用正則把可變段吃掉，剩下的才是指紋。
+**When the message contains a path, time or address, do not compare the whole string**: it fails on another machine or timezone, and that is fragility, not reproduction. Use a regex to swallow variable segments; what remains is the fingerprint.
 
-## 強度階梯的三個實務陷阱
+## Three practical traps on the strength ladder
 
-- **第 1 級（同一結果）**：message 最容易被改，例如在地化或加 field；所以要用結構化比較，否則你 pin 的是一個會被善意改動弄失敗的東西。
-- **第 2 級（同一失敗點）**：用 function 名加 file 名，不要用行號，因為行號在修 bug 的那個 commit 就會變，pin 於是失敗，而它失敗的理由與 bug 無關。
-- **第 3 級（同一機制）**：這一級要說得出「少了哪一個 guard」；說不出來，就代表你還沒有 condition chain，也就還不能寫第 3 級。
+- **Level 1 (same result)**: the message is the easiest thing to change, e.g. localisation or added fields; so compare structurally, otherwise what you pin is something a good-faith change will break.
+- **Level 2 (same failure point)**: use function name plus file name, not line numbers, because line numbers change in the commit that fixes the bug, the pin then fails, and it fails for a reason unrelated to the bug.
+- **Level 3 (same mechanism)**: this level must state "which guard is missing"; if you cannot, you do not have a condition chain yet and cannot write level 3.
 
-## negative control
+## Negative control
 
-它的**目的**是證明 assertion 不會對「別的失敗」也說重現。四種做法，挑一個現在做得到的：
+Its **purpose** is to prove the assertion does not also say "reproduced" for other failures. Four ways; pick one you can do now:
 
-1. **另一個 bug 的 trace**：手邊任何一個別的失敗，assertion 對它必須為假。
-2. **另一條 revert 路徑**：同一份合約、另一個 revert selector 的失敗。
-3. **同症狀、另一條 path**：同樣的 `400`，由另一個 handler 產生。
-4. **合成**：一個必然失敗的 call，例如錯的 type 或空的 input，assertion 對它必須為假。
+1. **Another bug's trace**: any other failure at hand; the assertion must be false for it.
+2. **Another revert path**: the same contract failing under a different revert selector.
+3. **Same symptom, another path**: the same `400` produced by another handler.
+4. **Synthetic**: a call that must fail, e.g. wrong type or empty input; the assertion must be false for it.
 
-**控制要在 assertion 定稿之前建**，因為事後才建的控制，你會無意識地挑一個剛好被排除的例子。
+**Build the control before the assertion is final**, because a control built afterwards will unconsciously pick an example that happens to be excluded.
 
-## 紅綠檢驗
+## Red-green verification
 
-- **unfixed 失敗**：在乾淨的 clone 上、用 pin 的 input，assertion 成立。
-- **fixed 通過**：同一個 assertion 不成立。
-- **兩邊都要真的跑起來，而不是被跳過**：跳過的測試、編譯失敗與缺 fixture，都會長得像通過。
-- **assertion 要與 bug 的 message 無關地讀結果**：如果 assertion 自己引用了 bug 的那句 message，它在 fixed commit 上也可能成立，因為那句話還在別處。
+- **Unfixed fails**: on a clean clone, with the pinned input, the assertion holds.
+- **Fixed passes**: the same assertion does not hold.
+- **Both sides must actually run, not be skipped**: skipped tests, compile failures and missing fixtures all look like passing.
+- **The assertion reads the result independently of the bug's message**: if the assertion itself cites that message, it may hold on the fixed commit too, because the message still exists elsewhere.
 
-## 把不可觀察的失敗變成可觀察
+## Making an unobservable failure observable
 
-靜默的 error、data 損壞與數值漂移，都需要先有一個可讀的結果面：
+Silent errors, data corruption and numeric drift all need a readable result surface first:
 
-- **在邊界上記一次**：寫入磁碟前後各取一次，然後比對。
-- **核對**：算一次總和、計數或 hash，再與預期比。
-- **用性質而不是 value**：單調、冪等、守恆，以及排序不變。
-- **不改語意**：加的觀察點不能改變執行順序或 data 的形狀，否則你重現的是加了觀察點之後的行為。
+- **Record once at the boundary**: take a reading before and after writing to disk, then compare.
+- **Check**: compute a sum, count or hash, then compare with the expectation.
+- **Use properties rather than values**: monotonicity, idempotence, conservation, and order invariance.
+- **Do not change semantics**: added observation points must not change execution order or data shape, otherwise you reproduce the behaviour after adding the observation.
 
-## 不能當 assertion 的東西
+## What cannot be an assertion
 
-- **內部 state**：等於把猜測的機制寫成前提。
-- **呼叫了哪一個 function、走了哪一個 branch**：那是路徑，不是結果。
-- **log**：可以被改、被降級、被過濾，而它不是對外承諾。
-- **覆蓋率**：它說你跑過哪一行，不說結果對不對。
-- **「沒有 panic」**：那是「什麼都沒發生」，任何不做事的 input 都滿足它。
+- **Internal state**: writes the guessed mechanism into the premise.
+- **Which function was called, which branch was taken**: that is the path, not the result.
+- **Logs**: can be changed, downgraded or filtered, and are not an external promise.
+- **Coverage**: says which line ran, not whether the result is right.
+- **"No panic"**: that is "nothing happened", and any input that does nothing satisfies it.
 
-## 判斷標準
+## Criteria
 
-- 一個不知道機制的人，能不能只靠 assertion 就判斷重現了？
-- assertion 在 fixed commit 上是否為假？
-- negative control 是否為假？
-- fingerprint 裡有沒有路徑、時間、位址、行號這類會自然漂移的東西？
-- assertion 有沒有引用 bug 自己的 message，卻又拿它當「重現了」的證據？
+- Can someone who does not know the mechanism decide reproduction from the assertion alone?
+- Is the assertion false on the fixed commit?
+- Is the negative control false?
+- Does the fingerprint contain things that drift naturally, such as paths, times, addresses, line numbers?
+- Does the assertion cite the bug's own message while using it as evidence of "reproduced"?

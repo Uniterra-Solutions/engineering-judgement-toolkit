@@ -73,7 +73,7 @@ TOOLS = [
             "properties": {
                 "name": {
                     "type": "string",
-                    "description": "Skill directory name, for example 'plan'.",
+                    "description": "Skill directory name, for example 'architecture-design-methodology'.",
                 }
             },
             "required": ["name"],

@@ -1,7 +1,7 @@
 {
-  "name": "pdd-software-development",
-  "version": "5.1.0",
-  "description": "Proposition-Driven Development: skills that show each requirement holds against the code, audit whether the tests establish it, map a codebase into AGENTS.md, turn a reported failure into a pinned reproducer, prove a speedup against a measured baseline, and keep what the process learned.",
+  "name": "engineering-judgement-toolkit",
+  "version": "6.0.0",
+  "description": "Engineering Judgement Toolkit: five skills for engineering judgement — architecture design, repository knowledge-base mapping, search-based crash reproduction, algorithmic optimization, and explaining a design to a non-technician.",
   "type": "module",
   "main": "./dsh/index.js",
   "exports": {
@@ -38,18 +38,33 @@
   },
   "keywords": [
     "pi-package",
+    "agent-skills",
+    "agent-plugins",
+    "engineering-judgement",
+    "software-engineering",
+    "ai-agents",
+    "ai-coding",
+    "developer-tools",
+    "code-review",
+    "property-based-testing",
+    "architecture",
+    "debugging",
+    "claude-code",
+    "claude-skills",
+    "codex",
+    "grok",
+    "muse-code",
+    "hermes-agent",
+    "dsh-plugin",
     "dsh",
     "deepseek-harness",
-    "skills",
-    "pdd",
-    "prd",
-    "verification"
+    "antigravity"
   ],
   "author": "Uniterra Solutions Ltd.",
   "license": "MIT",
-  "homepage": "https://github.com/Uniterra-Solutions/pdd-software-development",
+  "homepage": "https://github.com/Uniterra-Solutions/engineering-judgement-toolkit",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Uniterra-Solutions/pdd-software-development.git"
+    "url": "git+https://github.com/Uniterra-Solutions/engineering-judgement-toolkit.git"
   }
 }

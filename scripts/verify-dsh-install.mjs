@@ -2,7 +2,7 @@
  * Two-stage proof that the bundled skills reach a model rather than merely installing.
  *
  * Stage A needs nothing but Node: it imports the bundle's provider (dsh/index.js) and
- * checks what it would hand the host — one `pdd-<name>` candidate per directory in `skills/`, every body
+ * checks what it would hand the host — one `engineering-judgement-toolkit-<name>` candidate per directory in `skills/`, every body
  * complete and free of a Hermes-only tool name. Stage B needs the `dsh` CLI: it links
  * this checkout into a throwaway profile under a THROWAWAY DSH_HOME (never ~/.dsh),
  * boots the real web app, and reads the Session skill catalog over the same
@@ -56,7 +56,7 @@ async function checkProvider() {
   const provider = await loadProvider()
   const listed = await provider.list({})
   const names = listed.map((candidate) => candidate.name).sort()
-  const expected = SKILLS.map((skill) => 'pdd-' + skill)
+  const expected = SKILLS.map((skill) => 'engineering-judgement-toolkit-' + skill)
   if (JSON.stringify(names) !== JSON.stringify(expected)) {
     fail('provider listed ' + names.length + ' candidates: ' + names.join(' ') + ' (expected ' + expected.join(' ') + ')')
     return
@@ -75,14 +75,14 @@ async function checkProvider() {
     for (const token of ABSENT) {
       if (definition.content.includes(token)) fail(candidate.name + ': body keeps the Hermes-only tool name ' + token)
     }
-    if (definition.content.includes('pdd:')) fail(candidate.name + ': body still addresses a skill as pdd:<name>')
+    if (definition.content.includes('engineering-judgement-toolkit:')) fail(candidate.name + ': body still addresses a skill as engineering-judgement-toolkit:<name>')
   }
   checkCrossReferences()
   console.log('stage A: ' + listed.length + ' candidates, every body complete and dsh-shaped')
 }
 
 /**
- * A source that addresses another skill as `pdd:<name>` must address it as `pdd-<name>` in the mirror.
+ * A source that addresses another skill as `engineering-judgement-toolkit:<name>` must address it as `engineering-judgement-toolkit-<name>` in the mirror.
  *
  * This used to be checked on the candidate bodies alone, which broke the moment the only cross-skill
  * reference came to live in an asset file: the template a skill copies out is not a body, so the check
@@ -96,7 +96,7 @@ function checkCrossReferences() {
       const relative = prefix === '' ? entry.name : prefix + '/' + entry.name
       if (entry.isDirectory()) {
         if (entry.name !== '__pycache__') walk(path, relative)
-      } else if (/\.(md|py)$/.test(entry.name) && readFileSync(path, 'utf8').includes('pdd:')) {
+      } else if (/\.(md|py)$/.test(entry.name) && readFileSync(path, 'utf8').includes('engineering-judgement-toolkit:')) {
         carriers.push(relative)
       }
     }
@@ -107,15 +107,15 @@ function checkCrossReferences() {
   for (const relative of carriers) {
     const mirror = join(REPO, 'dsh-skills', relative)
     if (!existsSync(mirror)) {
-      fail('dsh-skills/' + relative + ': missing, but its source addresses a skill as pdd:<name>')
+      fail('dsh-skills/' + relative + ': missing, but its source addresses a skill as engineering-judgement-toolkit:<name>')
       continue
     }
     const text = readFileSync(mirror, 'utf8')
-    if (text.includes('pdd:')) fail('dsh-skills/' + relative + ': still addresses a skill as pdd:<name>')
-    if (text.includes('pdd-')) rewritten += 1
+    if (text.includes('engineering-judgement-toolkit:')) fail('dsh-skills/' + relative + ': still addresses a skill as engineering-judgement-toolkit:<name>')
+    if (text.includes('engineering-judgement-toolkit-')) rewritten += 1
   }
   if (rewritten === 0) {
-    fail('no mirror file addresses another skill as pdd-<name>; the cross-skill rewrite is never exercised')
+    fail('no mirror file addresses another skill as engineering-judgement-toolkit-<name>; the cross-skill rewrite is never exercised')
   }
 }
 
@@ -197,17 +197,17 @@ async function checkCatalog(home) {
       fail('skills/list returned no catalog: ' + JSON.stringify(listed).slice(0, 400))
       return
     }
-    const pdd = skills.filter((skill) => typeof skill.name === 'string' && skill.name.startsWith('pdd-'))
-    const names = pdd.map((skill) => skill.name).sort()
-    const expected = SKILLS.map((skill) => 'pdd-' + skill)
+    const owned = skills.filter((skill) => typeof skill.name === 'string' && skill.name.startsWith('engineering-judgement-toolkit-'))
+    const names = owned.map((skill) => skill.name).sort()
+    const expected = SKILLS.map((skill) => 'engineering-judgement-toolkit-' + skill)
     if (JSON.stringify(names) !== JSON.stringify(expected)) {
-      fail('live catalog carries ' + names.length + ' pdd skills: ' + names.join(' ') + ' (expected ' + expected.length + ')')
+      fail('live catalog carries ' + names.length + ' engineering-judgement-toolkit skills: ' + names.join(' ') + ' (expected ' + expected.length + ')')
     }
-    for (const skill of pdd) {
+    for (const skill of owned) {
       if (skill.modelInvocable !== true) fail(skill.name + ': not model-invocable')
     }
-    console.log('stage B: live catalog ' + skills.length + ' skills, ' + names.length + ' of them pdd: ' + names.join(' '))
-    if (stderr.includes('pdd') && /error|failed/iu.test(stderr)) fail('dsh reported a plugin error: ' + stderr.slice(-800))
+    console.log('stage B: live catalog ' + skills.length + ' skills, ' + names.length + ' of them engineering-judgement-toolkit: ' + names.join(' '))
+    if (stderr.includes('engineering-judgement-toolkit') && /error|failed/iu.test(stderr)) fail('dsh reported a plugin error: ' + stderr.slice(-800))
   } finally {
     child.kill('SIGTERM')
     await new Promise((done) => setTimeout(done, 500))
@@ -215,7 +215,7 @@ async function checkCatalog(home) {
   }
 }
 
-const home = mkdtempSync(join(tmpdir(), 'pdd-dsh-verify-'))
+const home = mkdtempSync(join(tmpdir(), 'engineering-judgement-toolkit-dsh-verify-'))
 try {
   await checkProvider()
   const probe = spawnSync(DSH, ['--version'], { encoding: 'utf8' })

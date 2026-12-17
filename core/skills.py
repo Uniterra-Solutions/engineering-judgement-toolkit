@@ -27,8 +27,9 @@ class Skill:
 def split_frontmatter(text: str) -> tuple[dict[str, str], str]:
     """Split a ``---`` frontmatter block from the Markdown body.
 
-    Only the flat ``key: value`` shape the skills use is parsed. A file without a
-    complete frontmatter block is returned unchanged with an empty mapping.
+    Only flat top-level ``key: value`` lines are returned; indented lines are nested
+    values (such as ``metadata`` entries) and are skipped. A file without a complete
+    frontmatter block is returned unchanged with an empty mapping.
     """
     if not text.startswith("---"):
         return {}, text
@@ -41,6 +42,8 @@ def split_frontmatter(text: str) -> tuple[dict[str, str], str]:
     data: dict[str, str] = {}
     for line in head.splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line[:1].isspace() or line.startswith("-"):
             continue
         key, sep, value = line.partition(":")
         if not sep:

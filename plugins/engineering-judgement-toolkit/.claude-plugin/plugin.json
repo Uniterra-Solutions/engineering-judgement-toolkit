@@ -1,0 +1,35 @@
+{
+  "name": "engineering-judgement-toolkit",
+  "displayName": "Engineering Judgement Toolkit",
+  "version": "6.0.0",
+  "description": "Engineering Judgement Toolkit: five skills for engineering judgement — architecture design, repository knowledge-base mapping, search-based crash reproduction, algorithmic optimization, and explaining a design to a non-technician.",
+  "author": {
+    "name": "Uniterra Solutions Ltd.",
+    "url": "https://github.com/Uniterra-Solutions"
+  },
+  "homepage": "https://github.com/Uniterra-Solutions/engineering-judgement-toolkit",
+  "repository": "https://github.com/Uniterra-Solutions/engineering-judgement-toolkit",
+  "license": "MIT",
+  "keywords": [
+    "agent-skills",
+    "agent-plugins",
+    "engineering-judgement",
+    "software-engineering",
+    "ai-agents",
+    "ai-coding",
+    "developer-tools",
+    "code-review",
+    "property-based-testing",
+    "architecture",
+    "debugging",
+    "claude-code",
+    "claude-skills",
+    "codex",
+    "grok",
+    "muse-code",
+    "hermes-agent",
+    "dsh-plugin",
+    "pi-package",
+    "antigravity"
+  ]
+}

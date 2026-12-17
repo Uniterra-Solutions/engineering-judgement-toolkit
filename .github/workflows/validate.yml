@@ -1,0 +1,46 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Build mirrors, version stamping and Pi/dsh package check
+        run: python3 scripts/build-agent-plugin.py --check
+
+      - name: Antigravity offline validation
+        run: python3 scripts/validate-antigravity.py
+
+      - name: Official Agent Skills validation (skills-ref)
+        run: |
+          npm install -g skills-ref@0.1.5
+          for skill in skills/*/; do
+            skills-ref validate "$skill"
+          done
+
+      - name: Agent Plugins 1.1.0 JSON Schema validation
+        run: uv run --no-project --with jsonschema python scripts/validate-plugin-schema.py
+
+      - name: Branch-map tests (tree-sitter Rust and TypeScript)
+        run: uv run --no-project --with tree-sitter --with tree-sitter-rust --with tree-sitter-typescript python -B tests/test_branch_map.py
+
+      - name: dsh install verification (Stage A; Stage B skipped without dsh)
+        run: node scripts/verify-dsh-install.mjs
+
+      - name: Repo consistency (JSON/YAML, versions, frontmatter, stale names, language)
+        run: uv run --no-project --with pyyaml python scripts/check-repo-consistency.py

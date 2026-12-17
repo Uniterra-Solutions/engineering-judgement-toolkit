@@ -1,9 +1,9 @@
-# pdd-software-development
+# Engineering Judgement Toolkit
 
-**Proposition-Driven Development (PDD)** packaged as five skills. Each one is a body of knowledge about a
-decision, not a stage in a pipeline: an agent that is choosing an architecture, mapping a repository,
-reproducing a crash, replacing a cost function, or explaining a design loads the one it needs and is held
-to the criteria of that decision.
+**Engineering Judgement Toolkit** packages five skills for engineering judgement. Each one is a body of
+knowledge about a decision, not a stage in a pipeline: an agent that is choosing an architecture, mapping a
+repository, reproducing a crash, replacing a cost function, or explaining a design loads the one it needs and
+is held to the criteria of that decision.
 
 There is no prescribed order and no required artefact. A skill states what it judges, what it refuses to
 decide for you, how the result is checked, and what makes it fail.
@@ -18,54 +18,54 @@ decide for you, how the result is checked, and what makes it fail.
 
 One `skills/` tree at the repo root is the only copy of the content. The host manifests all point at it, so the
 same five skills install into Hermes Agent, Muse, Claude Code, Codex, Grok Build, Google Antigravity and Pi —
-and into DeepSeek Harness (dsh), which names them `pdd-<skill>` because its registry accepts a kebab-case name
-only.
+and into DeepSeek Harness (dsh), which names them `engineering-judgement-toolkit-<skill>` because its registry
+accepts a kebab-case name only.
 
 ## Install
 
 ### 1. Hermes Agent
 
 ```bash
-hermes plugins install Uniterra-Solutions/pdd-software-development --enable
+hermes plugins install Uniterra-Solutions/engineering-judgement-toolkit --enable
 ```
 
 Or from a local checkout:
 
 ```bash
-hermes plugins install <path>/pdd-software-development --enable
+hermes plugins install <path>/engineering-judgement-toolkit --enable
 ```
 
 `plugin.yaml` and `__init__.py` are the Hermes manifest: `register(ctx)` calls `ctx.register_skill()` once per
 directory under `skills/`, so the skills load from the plugin registry rather than from `~/.hermes/skills/`,
-stay read-only to `skill_manage` and the curator, and appear in the skill index as `pdd:<name>` while the
-plugin is enabled. A running gateway keeps the registration it started with — restart it after installing or
-updating.
+stay read-only to `skill_manage` and the curator, and appear in the skill index as
+`engineering-judgement-toolkit:<name>` while the plugin is enabled. A running gateway keeps the registration
+it started with — restart it after installing or updating.
 
 ```text
-skill_view("pdd:architecture-design-methodology")
-skill_view("pdd:manage-repo-knowledge-base", "references/branches.md")
+skill_view("engineering-judgement-toolkit:architecture-design-methodology")
+skill_view("engineering-judgement-toolkit:manage-repo-knowledge-base", "references/branches.md")
 ```
 
 ### 2. Muse
 
 ```bash
-muse plugins marketplace add pdd Uniterra-Solutions/pdd-software-development
-muse plugins install pdd@pdd
-muse plugins approve pdd
+muse plugins marketplace add engineering-judgement-toolkit Uniterra-Solutions/engineering-judgement-toolkit
+muse plugins install engineering-judgement-toolkit@engineering-judgement-toolkit
+muse plugins approve engineering-judgement-toolkit
 ```
 
 From a local checkout, and without the marketplace step:
 
 ```bash
-muse plugins install "$(pwd)/plugins/pdd" --scope user
-muse plugins approve pdd
-muse skills list          # expect the five pdd skills
+muse plugins install "$(pwd)/plugins/engineering-judgement-toolkit" --scope user
+muse plugins approve engineering-judgement-toolkit
+muse skills list          # expect the five skills, listed bare
 ```
 
-`plugins/pdd/.muse-plugin/plugin.json` declares `schemaVersion: 1` and lists every skill by `{"id", "path"}`
-under `capabilities` — Muse does not discover a directory on its own, so the list is the contract. Plugins and
-marketplaces are on by default in current Muse builds; on an older build where `muse plugins --help` refuses
-the command, set `MUSE_EXPERIMENTAL_PLUGINS=1`.
+`plugins/engineering-judgement-toolkit/.muse-plugin/plugin.json` declares `schemaVersion: 1` and lists every
+skill by `{"id", "path"}` under `capabilities` — Muse does not discover a directory on its own, so the list is
+the contract. Plugins and marketplaces are on by default in current Muse builds; on an older build where
+`muse plugins --help` refuses the command, set `MUSE_EXPERIMENTAL_PLUGINS=1`.
 
 Muse also reads skills that no plugin installed, in this precedence order: `~/.agents/skills`, then
 `~/.claude/skills`, then `~/.codex/skills`. A machine that already installed this package for Claude Code or
@@ -75,38 +75,41 @@ instead of sharing the directory.
 ### 3. Claude Code
 
 ```text
-/plugin marketplace add Uniterra-Solutions/pdd-software-development
-/plugin install pdd@pdd
+/plugin marketplace add Uniterra-Solutions/engineering-judgement-toolkit
+/plugin install engineering-judgement-toolkit@engineering-judgement-toolkit
 ```
 
 The same two steps from a shell, or against a local checkout instead of GitHub:
 
 ```bash
-claude plugin marketplace add Uniterra-Solutions/pdd-software-development   # or: add ./pdd-software-development
-claude plugin install pdd@pdd
-claude plugin details pdd      # expect: Skills (5) architecture-design-methodology, …
+claude plugin marketplace add Uniterra-Solutions/engineering-judgement-toolkit   # or: add ./engineering-judgement-toolkit
+claude plugin install engineering-judgement-toolkit@engineering-judgement-toolkit
+claude plugin details engineering-judgement-toolkit      # expect: Skills (5) architecture-design-methodology, …
 ```
 
-The marketplace index is `.claude-plugin/marketplace.json`; the package it lists is `plugins/pdd`, whose
-`.claude-plugin/plugin.json` carries the display name and version. `claude plugin validate plugins/pdd`
-checks both and passes; its one warning is a missing icon, which no install needs. Install scopes are user,
-project (committed `.claude/settings.json`) and local; a cloud session at claude.ai/code does not read local
-plugin settings.
+The marketplace index is `.claude-plugin/marketplace.json`; the package it lists is
+`plugins/engineering-judgement-toolkit`, whose `.claude-plugin/plugin.json` carries the display name and
+version. `claude plugin validate plugins/engineering-judgement-toolkit` checks both and passes; the package
+ships an `assets/icon.png`. Install scopes are user, project (committed `.claude/settings.json`) and local; a
+cloud session at claude.ai/code does not read local plugin settings.
 
 ### 4. Codex
 
 ```bash
-codex plugin marketplace add Uniterra-Solutions/pdd-software-development
-codex plugin add pdd@pdd
+codex plugin marketplace add Uniterra-Solutions/engineering-judgement-toolkit
+codex plugin add engineering-judgement-toolkit@engineering-judgement-toolkit
 ```
 
-`plugins/pdd/plugin.json` is an [Agent Plugins 1.0](https://agent-plugins.org) package — the portable
-`skills` + `mcp` format that Codex reads natively — and `.codex-plugin/plugin.json` is the compatibility
-overlay. Proof that the skills reached the model rather than merely installing:
+`plugins/engineering-judgement-toolkit/plugin.json` is an [Agent Plugins 1.1](https://agent-plugins.org)
+package — the portable skills-only format that Codex reads natively — and `.codex-plugin/plugin.json` is the
+compatibility overlay. The portable package carries only skills and manifests: no `mcp.json`, no
+`hooks.json`, and no `core/` or `scripts/`; Antigravity's host-specific `mcp_config.json`, `hooks.json`,
+`rules/` and `core/` live at the repository root and are not part of the portable package. Proof that the
+skills reached the model rather than merely installing:
 
 ```bash
-codex debug prompt-input | grep -o 'pdd:[a-z-]*' | sort -u
-# pdd:algorithmic-optimize-methodology pdd:architecture-design-methodology …
+codex debug prompt-input | grep -o 'engineering-judgement-toolkit:[a-z-]*' | sort -u
+# engineering-judgement-toolkit:algorithmic-optimize-methodology engineering-judgement-toolkit:architecture-design-methodology …
 ```
 
 Two constraints worth knowing before editing the index: Codex silently skips a package whose `source.path` is
@@ -116,9 +119,9 @@ the marketplace root (it reports `No marketplace plugins found` and no error), a
 ### 5. Grok Build
 
 ```bash
-grok plugin marketplace add Uniterra-Solutions/pdd-software-development
-grok plugin install pdd --trust
-grok plugin validate plugins/pdd          # optional: check the package before installing
+grok plugin marketplace add Uniterra-Solutions/engineering-judgement-toolkit
+grok plugin install engineering-judgement-toolkit --trust
+grok plugin validate plugins/engineering-judgement-toolkit          # optional: check the package before installing
 ```
 
 Grok Build is xAI's CLI, and it reads the same package: components are discovered from `skills/` and the
@@ -129,7 +132,7 @@ marketplace index it browses is `.grok-plugin/marketplace.json`. It is also Clau
 ### 6. Google Antigravity
 
 ```bash
-agy plugin install https://github.com/Uniterra-Solutions/pdd-software-development
+agy plugin install https://github.com/Uniterra-Solutions/engineering-judgement-toolkit
 agy plugin list
 # local checkout
 agy plugin install "$(pwd)"
@@ -138,33 +141,36 @@ agy plugin validate --strict .
 
 `.antigravity-plugin/plugin.json` is the native Antigravity manifest. It takes precedence over a root
 `plugin.json`, so it leaves the manifests every other harness reads untouched. The plugin root is the repo
-root, so the same `skills/` tree loads, addressed as `pdd:<skill>`. The native components beside it are
-`rules/AGENTS.md` (loaded while the plugin is enabled), `agents/*.md` (the read-only `pdd-readonly-auditor`
-role), `mcp_config.json` (a read-only catalog of the bundled skills over stdio) and `hooks.json` (a
-`SessionStart` integrity check named `pdd-integrity` that writes its health record under `${PLUGIN_DATA}`,
-never beside the installed plugin). No secrets or API keys are required; `python3` is the only extra runtime
-the MCP server and hook need.
+root, so the same `skills/` tree loads, addressed as `engineering-judgement-toolkit:<skill>`. The native
+components beside it are `rules/AGENTS.md` (loaded while the plugin is enabled), `mcp_config.json` (a read-only
+catalog of the bundled skills over stdio, server name `engineering-judgement-toolkit-catalog`) and `hooks.json`
+(a `SessionStart` integrity check named `engineering-judgement-toolkit-integrity` that writes its health record
+under `${PLUGIN_DATA}`, never beside the installed plugin). There is no bundled `agents/` directory; the
+validator accepts its absence. No secrets or API keys are required; `python3` is the only extra runtime the
+MCP server and hook need. These Antigravity files are host-specific: they stay at the repository root and are
+not copied into the portable package under `plugins/engineering-judgement-toolkit/`.
 
 A direct GitHub install needs an `agy` build that understands the `.antigravity-plugin/` manifest (1.5+);
 older builds should clone the repository and install the local directory path instead.
 
 In the Antigravity App, open **Customizations → Installed → + Install from URL** and enter the absolute path
 to a local clone (the App and older `agy` builds accept a local directory more reliably than a GitHub URL).
-If the plugin does not appear, place the clone at `~/.gemini/config/plugins/pdd` (global) or
-`.agents/plugins/pdd` (workspace), restart the App, and enable it under **Installed**. The MCP server and
-`SessionStart` hook run `python3`; the App must see a Python 3.10+ executable on its `PATH`. If install
-fails, run `agy plugin validate .` (not `--strict`) and share the printed error.
+If the plugin does not appear, place the clone at
+`~/.gemini/config/plugins/engineering-judgement-toolkit` (global) or
+`.agents/plugins/engineering-judgement-toolkit` (workspace), restart the App, and enable it under **Installed**.
+The MCP server and `SessionStart` hook run `python3`; the App must see a Python 3.10+ executable on its
+`PATH`. If install fails, run `agy plugin validate .` (not `--strict`) and share the printed error.
 
 ### 7. DeepSeek Harness (dsh)
 
 ```bash
-dsh plugin --profile web add github:Uniterra-Solutions/pdd-software-development
+dsh plugin --profile web add github:Uniterra-Solutions/engineering-judgement-toolkit
 ```
 
 From a local checkout instead of GitHub — the same command, a path instead of a spec:
 
 ```bash
-dsh plugin --profile web add <path>/pdd-software-development
+dsh plugin --profile web add <path>/engineering-judgement-toolkit
 ```
 
 `dsh plugin` forwards to pnpm in the profile directory, so the checkout is installed as a profile dependency
@@ -174,8 +180,8 @@ points at `dsh/cordis.patch.yml`, whose one row names the package:
 
 ```yaml
 - insert:
-    - id: pdd-skills
-      name: "pdd-software-development"
+    - id: engineering-judgement-toolkit-skills
+      name: "engineering-judgement-toolkit"
 ```
 
 That row loads `dsh/index.js`, which registers a skill provider on `ctx.skills` — one candidate per directory
@@ -185,7 +191,8 @@ app after installing or updating: the bundle's rows are composed at boot.
 
 Two things differ from every other host, and both are generated rather than hand-written:
 
-- **The name is `pdd-<skill>`, not `pdd:<skill>`.** dsh validates a skill name against kebab-case
+- **The name is `engineering-judgement-toolkit-<skill>`, not
+  `engineering-judgement-toolkit:<skill>`.** dsh validates a skill name against kebab-case
   (`^[a-z0-9]+(?:-[a-z0-9]+)*$`) and `ctx.skills.get()` refuses anything else, so a colon would never resolve.
 - **The tool names are dsh's own.** Where the canonical text names a tool, the dsh copy names the one its
   roster actually ships.
@@ -198,8 +205,8 @@ Proof that the skills reach the model rather than merely installing:
 ```bash
 node scripts/verify-dsh-install.mjs
 # stage A: 5 candidates, every body complete and dsh-shaped
-# stage B: profile bundles ["@deepseek-ai/dsh-base","@deepseek-ai/dsh-web-app","pdd-software-development"]
-# stage B: live catalog …, 5 of them pdd-…
+# stage B: profile bundles ["@deepseek-ai/dsh-base","@deepseek-ai/dsh-web-app","engineering-judgement-toolkit"]
+# stage B: live catalog …, 5 of them engineering-judgement-toolkit-…
 # OK
 ```
 
@@ -212,14 +219,14 @@ stage B was skipped, and exits 0; set `DSH_BIN` to point it at a specific binary
 ### 8. Pi
 
 ```bash
-pi install git:github.com/Uniterra-Solutions/pdd-software-development
+pi install git:github.com/Uniterra-Solutions/engineering-judgement-toolkit
 ```
 
 From a local checkout instead of GitHub — the same command, a path instead of a spec:
 
 ```bash
-pi install <path>/pdd-software-development
-pi list                    # expect pdd-software-development
+pi install <path>/engineering-judgement-toolkit
+pi list                    # expect engineering-judgement-toolkit
 ```
 
 `package.json` is also the Pi package manifest: the `pi-package` keyword makes it eligible for the Pi package
@@ -240,30 +247,31 @@ it, and neither a runtime nor any API key beyond the model provider is required.
 
 | Host | Manifest | Marketplace index | Namespacing |
 | --- | --- | --- | --- |
-| Hermes Agent | `plugin.yaml` + `__init__.py` | — (plugin registry) | `pdd:<skill>` |
-| Muse | `plugins/pdd/.muse-plugin/plugin.json` | `.claude-plugin/marketplace.json` | `<skill id>` |
-| Claude Code | `plugins/pdd/.claude-plugin/plugin.json` | `.claude-plugin/marketplace.json` | `pdd:<skill>` |
-| Codex | `plugins/pdd/plugin.json` (Agent Plugins 1.0) | `.claude-plugin/marketplace.json` | `pdd:<skill>` |
-| Grok Build | `plugins/pdd/plugin.json`, or the `.claude-plugin/` equivalents | `.grok-plugin/marketplace.json` | `pdd:<skill>` |
-| Google Antigravity | `.antigravity-plugin/plugin.json` | — (plugin folder) | `pdd:<skill>` |
+| Hermes Agent | `plugin.yaml` + `__init__.py` | — (plugin registry) | `engineering-judgement-toolkit:<skill>` |
+| Muse | `plugins/engineering-judgement-toolkit/.muse-plugin/plugin.json` | `.claude-plugin/marketplace.json` | `<skill id>` |
+| Claude Code | `plugins/engineering-judgement-toolkit/.claude-plugin/plugin.json` | `.claude-plugin/marketplace.json` | `engineering-judgement-toolkit:<skill>` |
+| Codex | `plugins/engineering-judgement-toolkit/plugin.json` (Agent Plugins 1.1) | `.claude-plugin/marketplace.json` | `engineering-judgement-toolkit:<skill>` |
+| Grok Build | `plugins/engineering-judgement-toolkit/plugin.json`, or the `.claude-plugin/` equivalents | `.grok-plugin/marketplace.json` | `engineering-judgement-toolkit:<skill>` |
+| Google Antigravity | `.antigravity-plugin/plugin.json` | — (plugin folder) | `engineering-judgement-toolkit:<skill>` |
 | Pi | `package.json` (`pi-package`, `pi.skills` → `./skills`) | — (git, npm or local path) | `<skill>` |
-| DeepSeek Harness | `package.json` (`dsh.bundle` → `dsh/cordis.patch.yml`) + `dsh/index.js` | — (pnpm profile bundles) | `pdd-<skill>` |
+| DeepSeek Harness | `package.json` (`dsh.bundle` → `dsh/cordis.patch.yml`) + `dsh/index.js` | — (pnpm profile bundles) | `engineering-judgement-toolkit-<skill>` |
 
 Editing a `SKILL.md` means editing it once, under `skills/`, and running the sync script — the mirror under
-`plugins/pdd/skills/` and the dsh copy under `dsh-skills/` are both generated, and `--check` fails a build
-when either drifts:
+`plugins/engineering-judgement-toolkit/skills/` and the dsh copy under `dsh-skills/` are both generated, and
+`--check` fails a build when either drifts:
 
 ```bash
-python3 scripts/build-agent-plugin.py           # mirror skills/ into plugins/pdd/ and dsh-skills/, stamp versions
+python3 scripts/build-agent-plugin.py           # mirror skills/ into plugins/engineering-judgement-toolkit/ and dsh-skills/, stamp versions
 python3 scripts/build-agent-plugin.py --check   # exit 1 when a mirror, manifest version or Pi package declaration is stale
 ```
 
 ## Skills
 
 Each skill carries its own `references/`, `assets/` and — for `manage-repo-knowledge-base` — `scripts/`, and
-reads them by a path relative to its own directory, so an installed copy works on any host. The table above
-names each skill as most hosts address it; Muse and Pi list it bare and dsh as `pdd-<skill>`, and the dsh
-copy's own cross-skill references use that form.
+reads them by a path relative to its own directory, so an installed copy works on any host. Hermes Agent,
+Claude Code, Codex, Grok Build and Google Antigravity address each skill as
+`engineering-judgement-toolkit:<skill>`; Muse and Pi list it bare and dsh as
+`engineering-judgement-toolkit-<skill>`, and the dsh copy's own cross-skill references use that form.
 
 What a skill deliberately does not do:
 
@@ -284,13 +292,13 @@ What a skill deliberately does not do:
   the repo root as a bundle with `dsh plugin add`. dsh is a developer preview whose pre-release families move:
   this bundle declares `dsh.engines.dsh: >=0.1.5-rc.2`, and `npm view @deepseek-ai/dsh version` reports a
   stale `latest` — the current family is on the `next` tag.
-- Node 22+ for `scripts/verify-dsh-install.mjs` only, and only its stage B needs `dsh` on PATH.
-- Python 3.10+ for `scripts/build-agent-plugin.py` and `scripts/validate-antigravity.py`, and for the
-  Antigravity MCP server and SessionStart hook — the skills themselves have no third-party dependencies, and
-  installing the package never runs them.
-- `python3 scripts/validate-antigravity.py` is the offline gate for the Antigravity manifest, skills, agents,
-  rules, hooks and MCP config; when the CLI is available, `agy plugin validate --strict .` remains the
-  authority.
+- Node 22+ for `scripts/verify-dsh-install.mjs` only, and only its stage B needs `dsh` on PATH. Node is also
+  used in CI with the official `skills-ref` CLI to validate every `skills/*/SKILL.md`.
+- Python 3.10+ for `scripts/build-agent-plugin.py`, `scripts/validate-antigravity.py` and the consistency
+  checks, and for the Antigravity MCP server and SessionStart hook — the skills themselves have no
+  third-party dependencies, and installing the package never runs them.
+- `python3 scripts/validate-antigravity.py` is the offline gate for the Antigravity manifest, skills, rules,
+  hooks and MCP config; when the CLI is available, `agy plugin validate --strict .` remains the authority.
 - `manage-repo-knowledge-base` runs its scans with `uv`, which fetches the grammars itself:
 
   ```bash
@@ -305,17 +313,17 @@ What a skill deliberately does not do:
 ## Layout
 
 ```
-plugin.yaml                 Hermes manifest (name: pdd, version)
+plugin.yaml                 Hermes manifest (name: engineering-judgement-toolkit, version: 6.0.0)
 __init__.py                 thin Hermes adapter over core/skills.py: register(ctx) per skill directory
 package.json                Pi package + dsh bundle manifest: pi.skills -> ./skills, dsh.bundle -> ./dsh/cordis.patch.yml, version stamped
 .antigravity-plugin/
   plugin.json               native Antigravity manifest (takes precedence over a root plugin.json)
 rules/
   AGENTS.md                 rules Antigravity loads while the plugin is enabled
-agents/
-  pdd-readonly-auditor.md   read-only auditor role (read_file, run_command)
-mcp_config.json             read-only skill-catalog MCP server, launched with python3
-hooks.json                  SessionStart pdd-integrity hook (health record under ${PLUGIN_DATA})
+mcp_config.json             Antigravity host-specific: read-only skill-catalog MCP server, launched with python3
+hooks.json                  Antigravity host-specific: SessionStart engineering-judgement-toolkit-integrity hook (health record under ${PLUGIN_DATA})
+assets/
+  icon.png                  repository icon (512×512 PNG; also copied into the portable package)
 core/                       host-neutral shared code
   skills.py                 skill discovery + frontmatter parsing
   build.py                  mirror/version logic and Pi package validation behind scripts/build-agent-plugin.py
@@ -324,7 +332,7 @@ core/                       host-neutral shared code
   hooks.py                  SessionStart integrity check
   dsh_provider.mjs          dsh provider implementation
 skills/                     the only copy of the content, one directory per skill
-  architecture-design-methodology/  SKILL.md + references/ (kernel, data, components, plugins, host)
+  architecture-design-methodology/  SKILL.md + references/ (kernel, data, components, plugins, host, testing)
   manage-repo-knowledge-base/       SKILL.md + assets/ + references/ + scripts/ (branch maps)
   search-based-crash-reproduction/  SKILL.md + assets/ + references/ (oracle, constraints)
   algorithmic-optimize-methodology/ SKILL.md + references/ (complexity, structures, measure)
@@ -333,34 +341,46 @@ skills/                     the only copy of the content, one directory per skil
   marketplace.json          marketplace index read by Claude Code, Codex and Muse
 .grok-plugin/
   marketplace.json          marketplace index for Grok Build (it reads .claude-plugin/ too)
-plugins/pdd/                the portable package every other host installs
-  plugin.json               Agent Plugins 1.0 manifest (Codex, and any compliant client)
+plugins/engineering-judgement-toolkit/  the portable skills-only Agent Plugins 1.1.0 package
+  plugin.json               Agent Plugins 1.1.0 manifest (Codex, and any compliant client)
   .claude-plugin/plugin.json  Claude Code (and Grok Build) manifest
   .codex-plugin/plugin.json   Codex compatibility overlay
   .muse-plugin/plugin.json    Muse manifest, skills listed by id and path
+  LICENSE                   MIT licence, synced from the root LICENSE
+  assets/icon.png           512×512 PNG icon for the package
   skills/                   generated mirror of skills/ — never edit by hand
   README.md                 package description shown by marketplaces
 dsh/
-  cordis.patch.yml          the one loader row the bundle inserts (id: pdd-skills)
-  index.js                  thin dsh adapter over core/dsh_provider.mjs: pdd-<name> at rank 600
-dsh-skills/                 generated copy of skills/ for dsh — pdd-<name> addresses, dsh tool names
+  cordis.patch.yml          the one loader row the bundle inserts (id: engineering-judgement-toolkit-skills)
+  index.js                  thin dsh adapter over core/dsh_provider.mjs: engineering-judgement-toolkit-<name> at rank 600
+dsh-skills/                 generated copy of skills/ for dsh — engineering-judgement-toolkit-<name> addresses, dsh tool names
 scripts/
   build-agent-plugin.py     thin adapter over core/build.py: mirror, stamp versions, validate Pi package, --check mode
   validate-antigravity.py   offline check of the Antigravity manifest and components
   antigravity_session_start.py  SessionStart adapter over core/hooks.py
   verify-dsh-install.mjs    stage A provider check, stage B live dsh catalog over the skills/list RPC
-docs/                       retro reports and the anti-pattern index
+  validate-plugin-schema.py validates plugin.json against the Agent Plugins 1.1.0 JSON Schema
+  check-repo-consistency.py validates JSON/YAML, versions, frontmatter spec fields, stale names and language
+  schemas/                  vendored Agent Plugins 1.1.0 JSON Schema used by the offline validator
+.github/workflows/
+  validate.yml              CI: mirrors, Antigravity, Agent Skills, schema, branch-map tests, dsh Stage A, consistency
+  release.yml               tag v* creates an immutable GitHub Release with the portable plugin ZIP (no npm publish)
 ```
 
 ## Versioning
 
 `plugin.yaml` version tracks the skill set as a whole and is the single source of truth: the sync script
-stamps it into `plugins/pdd/plugin.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`,
-`.muse-plugin/plugin.json`, `.antigravity-plugin/plugin.json` and `package.json` (shared by Pi and dsh), and
-`--check` fails when one drifts. Each `SKILL.md` carries its own version in frontmatter; they move
-independently when a single skill changes, and `plugin.yaml` moves when the set does — major when a skill is
-removed or renamed, because a saved `skill_view("pdd:plan")` must stop resolving rather than resolve to
-something else.
+stamps it into `plugins/engineering-judgement-toolkit/plugin.json`,
+`plugins/engineering-judgement-toolkit/.claude-plugin/plugin.json`,
+`plugins/engineering-judgement-toolkit/.codex-plugin/plugin.json`,
+`plugins/engineering-judgement-toolkit/.muse-plugin/plugin.json`, `.antigravity-plugin/plugin.json`,
+`package.json` (shared by Pi and dsh), and the plugin entries of `.claude-plugin/marketplace.json` and
+`.grok-plugin/marketplace.json`; `--check` fails when any of them drifts. Version `6.0.0` is a major bump
+because the rename changes every skill namespace, so a saved old-namespace invocation must stop resolving
+rather than resolve to something else. Each `SKILL.md` carries its own version under `metadata.version` (a
+string-to-string map, not a top-level frontmatter field, because Agent Skills frontmatter allows only `name`,
+`description`, optional `license`, optional `compatibility` and optional `metadata`); per-skill versions move
+independently when a single skill changes, and `plugin.yaml` moves when the set does.
 
 ## Licence
 

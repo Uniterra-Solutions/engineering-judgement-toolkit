@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "name": "engineering-judgement-toolkit",
+  "displayName": "Engineering Judgement Toolkit",
+  "version": "6.0.0",
+  "description": "Engineering Judgement Toolkit: five skills for engineering judgement — architecture design, repository knowledge-base mapping, search-based crash reproduction, algorithmic optimization, and explaining a design to a non-technician.",
+  "compat": {
+    "source": "native",
+    "manifestDir": ".muse-plugin"
+  },
+  "capabilities": {
+    "skills": [
+      {
+        "id": "algorithmic-optimize-methodology",
+        "path": "skills/algorithmic-optimize-methodology/SKILL.md"
+      },
+      {
+        "id": "architecture-design-methodology",
+        "path": "skills/architecture-design-methodology/SKILL.md"
+      },
+      {
+        "id": "explain-to-non-technician",
+        "path": "skills/explain-to-non-technician/SKILL.md"
+      },
+      {
+        "id": "manage-repo-knowledge-base",
+        "path": "skills/manage-repo-knowledge-base/SKILL.md"
+      },
+      {
+        "id": "search-based-crash-reproduction",
+        "path": "skills/search-based-crash-reproduction/SKILL.md"
+      }
+    ],
+    "commands": [],
+    "hooks": [],
+    "mcpServers": [],
+    "reminders": []
+  }
+}

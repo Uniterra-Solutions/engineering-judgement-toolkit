@@ -1,96 +1,96 @@
-# 換掉 cost function：認階、降階，以及什麼時候不該降階
+# Replace the cost function: recognise order, reduce order, and when not to reduce order
 
-降階是最貴也最有效的技巧，因為它的收益隨 n 成長；它同時也是最少被真正執行的一種，因為多數所謂的「優化」只是把同一條曲線上的常數壓低，然後宣稱已經改好了。
+Order reduction is the most expensive and most effective technique, because its gain grows with n; it is also the least often actually done, because most so-called "optimization" only lowers a constant on the same curve and then claims it is fixed.
 
-## 先認出 scale parameter
+## First recognise the scale parameter
 
-三個問題，答不出來就代表還沒開始：
+Three questions; if you cannot answer them, you have not started:
 
-1. **什麼在變大？** 元素數、bit 長度、node 數、request 數，或者來回次數；不是「file 數」這種代理量。
-2. **它從哪裡來？** 使用者 input、database 的 row 數，還是時間窗內的 message 量。來源決定它會不會失控。
-3. **上限是多少？** n 永遠小於 32，與 n 會到 10⁹，是兩個完全不同的工程問題。
+1. **What is growing?** Number of elements, bit length, number of nodes, number of requests, or number of round trips; not a proxy such as "number of files".
+2. **Where does it come from?** User input, the number of rows in a database, or the number of messages in a time window. The source decides whether it can run away.
+3. **What is the upper bound?** n always below 32 and n reaching 10⁹ are two completely different engineering problems.
 
-**scale parameter 常常不是你想的那一個。** 一個「處理十萬筆」的 function，真正的成本可能是每一列都開一次 database connection，於是 scale parameter 是 connection 數而不是 row 數，而降階的動作是批次，不是換排序演算法。
+**The scale parameter is often not the one you think.** In a function that "processes a hundred thousand rows", the real cost may be opening a database connection per row, so the scale parameter is the number of connections, not rows, and the order-reducing move is batching, not a different sorting algorithm.
 
-## 判斷階數
+## Determining the order
 
-**兩點法**：量 n 與 4n，看耗時的倍率。
+**Two-point method**: measure n and 4n and look at the time ratio.
 
-| 倍率 | 階數 | 說明 |
+| Ratio | Order | Explanation |
 | --- | --- | --- |
-| 約 4 | `O(n)` | 線性 |
-| 約 4 但略高 | `O(n log n)` | 排序類；log 因子在小 n 上不明顯 |
-| 約 16 | `O(n²)` | 雙迴圈、全對比較 |
-| 約 64 | `O(n³)` | 三層迴圈、矩陣乘法 |
-| 幾乎不變 | `O(1)` 或 `O(log n)` | 或者有一個極大的固定成本蓋住它 |
-| 非單調 | 常數正在變 | 多半是 cache 階梯，見下 |
+| About 4 | `O(n)` | Linear |
+| About 4 but slightly higher | `O(n log n)` | Sorting-like; the log factor is not visible at small n |
+| About 16 | `O(n²)` | Double loop, all-pairs comparison |
+| About 64 | `O(n³)` | Triple loop, matrix multiplication |
+| Almost unchanged | `O(1)` or `O(log n)` | Or a huge fixed cost hides it |
+| Non-monotonic | Constants are changing | Usually a cache stair-step, see below |
 
-**要注意階梯**：一條看起來像 `O(n²)` 的曲線，可能其實是線性，只是每超出一次 L2 就掉一級。多量幾個點（n、2n、4n、8n）才看得出是斜率變了，還是台階。
+**Watch for steps**: a curve that looks `O(n²)` may actually be linear, losing a level each time it exceeds L2. Measure more points (n, 2n, 4n, 8n) to see whether the slope changed or it is a staircase.
 
-**hash table 的平均與最壞**：平均 `O(1)` 建立在 hash function 均勻、load factor 受控之上，而最壞情況是 `O(n)`。會被外部 input 決定 key 的系統要考慮這個最壞情況，也就是可預測的 key 造成的 hash flood。
+**Average and worst case of a hash table**: average `O(1)` relies on a uniform hash function and a controlled load factor, while the worst case is `O(n)`. Systems whose keys are chosen by external input must consider this worst case: hash flooding from predictable keys.
 
-## 降階的四個來源
+## Four sources of `O(n²)`
 
-`O(n²)` 幾乎總是來自這四件事之一，所以對症下藥比換演算法快：
+`O(n²)` almost always comes from one of these four things, so treating the cause is faster than swapping algorithms:
 
-| 來源 | 症狀 | 換法 |
+| Source | Symptom | Replacement |
 | --- | --- | --- |
-| **重複掃描** | 對每個元素再掃一遍 array | index（hash 或排序加二分）、inverted index |
-| **重複計算** | 同一段子計算在不同迴圈裡算了很多次 | prefix sum、memoization，或把 invariant 提到迴圈外 |
-| **全對比較** | 兩兩檢查 | 排序後雙指標、hash 分組、bitset |
-| **重疊子問題** | 遞迴展開成指數 | DP 加 memoization，或 state 壓縮 |
+| **Repeated scanning** | Scanning the array again for every element | Index (hash or sort plus binary search), inverted index |
+| **Repeated computation** | The same subcomputation is done many times in different loops | Prefix sum, memoization, or hoisting an invariant out of the loop |
+| **All-pairs comparison** | Checking pairs two by two | Two pointers after sorting, hash grouping, bitset |
+| **Overlapping subproblems** | Recursion expands exponentially | DP with memoization, or state compression |
 
-**prefix sum 與差分**：區間查詢多而更新少就用 prefix sum；區間修改多而查詢少就用差分陣列；兩者都多就用 Fenwick 或 segment tree。選錯方向，會做出一個「更快但每次仍然是 O(n)」的東西。
+**Prefix sums and differences**: many range queries and few updates means prefix sum; many range modifications and few queries means a difference array; both many means a Fenwick tree or segment tree. Choose the wrong direction and you build something "faster" that is still O(n) each time.
 
-**單調性判斷**：sliding window 與雙指標成立的條件是「視窗擴大只會讓條件更難滿足」。條件非單調卻硬套 sliding window，得到的是偶爾正確的答案，而這是最貴的一種 bug，因為它跑得快，測資也常常過。
+**Monotonicity check**: sliding window and two pointers hold only when "expanding the window only makes the condition harder to satisfy". Forcing a sliding window on a non-monotone condition gives an answer that is occasionally correct, which is the most expensive kind of bug because it runs fast and the test data often passes.
 
-## Amortized 與最壞情況
+## Amortized versus worst case
 
-- **amortized `O(1)`**（動態 array 的 append）成立於「貴的 operation 付清了後續的便宜 operation」。它對總吞吐是真理，對**單次延遲上限**卻是謊言，因為那一次搬遷就是尖峰。
-- **有延遲 SLO 的時候，看的是最壞情況而不是 amortized**；要嘛預先 reserve，要嘛分段（deque、chunked list）。
-- **增量的代價是漂移**：維護一份增量聚合，就多了一份可能與真實 state 不同的 data，所以必須回答「它什麼時候會失準，而失準時怎麼重建」。
+- **Amortized `O(1)`** (appending to a dynamic array) holds because an expensive operation pays off later cheap ones. It is true for total throughput but a lie for the **single-operation latency cap**, because that relocation is a spike.
+- **When there is a latency SLO, look at the worst case, not the amortized case**; either reserve in advance, or chunk (deque, chunked list).
+- **The cost of incremental is drift**: maintaining an incremental aggregate adds a second copy of data that can differ from the real state, so you must answer "when does it become inaccurate, and how do we rebuild it when it does".
 
-## DP 的三個條件
+## Three conditions for DP
 
-- **最優子結構**：整體最優由子問題的最優組成；寫得出遞推式才算成立。
-- **重疊子問題**：同一個子問題被解了很多次；沒有重疊就只是分治，而 memoization 只會浪費 memory。
-- **state 可以壓縮**：state 數乘上每個 state 的成本，要小於原問題；state 爆炸的時候，DP 不是降階，只是換了一種慢。
+- **Optimal substructure**: the global optimum is composed of the optima of subproblems; it holds only if you can write the recurrence.
+- **Overlapping subproblems**: the same subproblem is solved many times; without overlap it is just divide and conquer, and memoization only wastes memory.
+- **State can be compressed**: the number of states times the cost per state must be smaller than the original problem; when the state space explodes, DP is not order reduction, just a different kind of slow.
 
-**空間壓縮**：只用得到前一行或前一層的時候，就別留整張表（rolling array）。這一步常常把「memory 不夠」直接變成「跑得起來」。
+**Space compression**: when only the previous row or previous layer is needed, do not keep the whole table (rolling array). This often turns "not enough memory" directly into "it runs".
 
-**DP 的判斷標準**：能不能用一句話說出「`dp[i]` 代表什麼」。說不出來的 DP，是抄來的。
+**DP criterion**: can you say in one sentence what `dp[i]` means? A DP you cannot explain is copied.
 
 ## Pruning
 
-- **有下界才剪**：對每個 branch 算出「最理想情況的剩餘成本」，超過當前最好解就整個子樹丟掉；沒有可計算的下界，pruning 只是猜。
-- **排序後早停**：先處理最有希望的 branch（greedy 初始解），最優解越早出現，剪得越多。
-- **早退出的代價**：它改變了「全部掃完」的語意，而平行、串流與稽核需求都會被它破壞，所以要先確認語意允許。
+- **Only prune with a lower bound**: compute the "best possible remaining cost" for each branch and discard the whole subtree when it exceeds the current best solution; without a computable lower bound, pruning is guessing.
+- **Sort then stop early**: handle the most promising branch first (a greedy initial solution); the earlier the optimum appears, the more gets pruned.
+- **The cost of early exit**: it changes the semantics of "scan everything", and parallelism, streaming and auditing all break because of it, so first confirm the semantics allow it.
 
-## 近似：用誤差界換成本
+## Approximation: trade an error bound for cost
 
-近似不是「差不多就好」，而是**一個明確的誤差界，加上它失效的分佈**。
+Approximation is not "close enough"; it is **an explicit error bound plus the distribution where it fails**.
 
-| 技巧 | 誤差 | 失效條件 |
+| Technique | Error | Failure condition |
 | --- | --- | --- |
-| sampling 計數 | 相對誤差約 `1/√k`，k 是樣本數 | 分佈偏斜；小群體被抽不到 |
-| Bloom filter | 誤判率約 `(1 - e^{-kn/m})^k`，k 是 hash 數、m 是 bits、n 是元素數 | 需要刪除；需要知道「大概有幾個重複」 |
-| HyperLogLog | 標準誤差約 `1.04/√m`，m 是暫存器數 | 需要小基數的精確值 |
-| 取樣排序或分位 | 分位誤差隨樣本縮小 | 尾部分位（p99.9）需要極大的樣本 |
-| 降精度（fp32、fp16、定點） | 每一步累積誤差 | 長時間累加、動態範圍大，或接近臨界值 |
+| Sampling count | Relative error about `1/√k`, k is sample count | Skewed distribution; small groups are never sampled |
+| Bloom filter | False positive rate about `(1 - e^{-kn/m})^k`, k hashes, m bits, n elements | Deletion is needed; the approximate number of duplicates is needed |
+| HyperLogLog | Standard error about `1.04/√m`, m registers | Exact values are needed for small cardinalities |
+| Sampling sort or quantile | Quantile error shrinks with the sample | Tail quantiles (p99.9) need a huge sample |
+| Reduced precision (fp32, fp16, fixed point) | Error accumulates at every step | Long accumulation, large dynamic range, or values near a threshold |
 
-**誤差界的寫法**：「在一萬個元素的均勻分佈下，誤差小於 2%」。寫不出這一句，就還沒資格說它可接受。
+**How to write an error bound**: "On a uniform distribution of ten thousand elements, the error is below 2%." If you cannot write that sentence, you are not yet entitled to call it acceptable.
 
-## 什麼時候不該降階
+## When not to reduce order
 
-- **n 有硬上限而且很小**：`O(n²)` 而且 n ≤ 32 會比 hash table 快，因為配置與 hash 的成本比線性掃描貴。
-- **常數主導**：`O(n)` 的實作如果每次 operation 都 miss cache，會被 `O(n log n)` 但 layout 良好的實作打敗，所以要先量。
-- **實作成本大於收益**：一個一年跑一次的批次，從 40 分鐘降到 4 分鐘，不值得三天工時與一份新 bug。
-- **正確性風險**：降階常常改變邊界行為，例如順序、穩定性與重複元素；沒有差分測試，就還沒準備好。
+- **n has a hard, small upper bound**: `O(n²)` with n ≤ 32 beats a hash table, because allocation and hashing cost more than a linear scan.
+- **Constants dominate**: an `O(n)` implementation that misses cache on every operation loses to an `O(n log n)` implementation with a good layout, so measure first.
+- **Implementation cost exceeds the gain**: a batch that runs once a year and goes from 40 minutes to 4 minutes is not worth three days of work and a new bug.
+- **Correctness risk**: order reduction often changes boundary behaviour, e.g. ordering, stability and duplicate elements; without differential tests you are not ready.
 
-## 反模式
+## Anti-patterns
 
-- **「這是 O(1) 所以很快」**：這忽略了常數，因為 hash 計算本身可能比線性掃描前幾個元素還貴。
-- **在大 O 上做微優化**：把 `O(n²)` 的內層迴圈展開，斜率不會變。
-- **用平行化降階**：核心數是常數，而斜率是常數乘 n²。
-- **只看 n 的平均**：分佈偏斜的時候，成本由最壞的那個元素決定。
-- **把架構問題當演算法問題**：如果成本在每次 call 都跨一次 network，換哪一個演算法都一樣慢。
+- **"It's O(1), so it's fast"**: this ignores constants, since hashing itself may cost more than scanning the first few elements linearly.
+- **Micro-optimizing the big-O**: unrolling the inner loop of `O(n²)` does not change the slope.
+- **Reducing order with parallelism**: the core count is a constant, while the slope is a constant times n².
+- **Looking only at the average n**: with a skewed distribution, cost is decided by the worst element.
+- **Treating an architecture problem as an algorithm problem**: if the cost is a network crossing on every call, no algorithm will make it fast.

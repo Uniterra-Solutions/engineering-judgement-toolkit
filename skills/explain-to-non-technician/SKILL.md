@@ -39,64 +39,28 @@ The deliverable is an explanation they can read directly, in four paragraphs:
 
 **Acceptance**: after reading, they can restate it in their own words, choose between two options, point out at least one cost, and their next question is "what if…" rather than "what is…".
 
-## Building the world with four elements
+## Fast path
 
-The minimal description of a design is four things; fill the metaphor into these four slots; only when all four are filled does the world stand.
+1. Fill the four slots of the reader's world and write the metaphor boundary first; see `references/world.md` for the slots, three rules and five stress questions.
+2. Draft the four paragraphs above and answer every question with a situation from their work.
+3. Check every term against the jargon criterion in `references/word-choice.md`.
+4. Run the prohibited moves and anti-patterns in `references/pitfalls.md`, then the self-check below.
 
-| Answer in order | What to find in the world | What it corresponds to in the design |
-| --- | --- | --- |
-| Who is the object | the thing they handle every day: a ledger, a slip, a box of goods, a folder | object |
-| What operation is done | the action done to that thing: stamp, copy a line, weigh once, take one item | operation |
-| What situations can arise from this operation | the several cases after doing it: complete, missing item, duplicate submission, full capacity, returned | task states and events |
-| Who performs the operation | the person doing it, and the person above them | actor |
+## Hard invariants
 
-Three rules:
+- No verdict: say what the design is, costs and when it fails; mark recommendations separately.
+- No hidden open questions, and no agent choice presented as the reader's requirement.
+- No benefits-only explanation, and no invented mechanism to cover a gap.
+- Every number has a unit; every cost names who pays; every open question lists options and costs.
 
-- **All four slots need a concrete counterpart they recognise.** If one slot cannot be filled, that world cannot support that part; explain that part in plain language instead of forcing a non-existent role.
-- **You choose the world, but from their words.** If they say "reconciliation", use a bookkeeper's office; "shipping", a warehouse; "scheduling", a duty roster. A world unrelated to their work makes them learn two things at once.
-- **Only one world.** Changing worlds means relearning every time the setting changes.
+## Reference routing
 
-**Write the boundary first**: after the first metaphor, immediately write "this metaphor stops being accurate here; from now on I use plain language". Written first it is honest; written last it reads like a retraction.
-
-## Five questions the metaphor must survive
-
-Once the four slots are filled, test it with these five questions; the point where it fails is the boundary, beyond which use plain language.
-
-- **Do it twice**: does doing the same operation twice give the same result as doing it once?
-- **Empty and full**: what does the world look like with nothing in it? What happens when it overflows?
-- **Stop midway**: if stopped halfway, what is left on the desk and in the cupboard?
-- **The reverse**: does this world allow what the design forbids?
-- **Cost**: who pays what extra for this choice—another pair of hands, half a day, one more copy?
-
-## Word choice
-
-The only criterion: **a word they would stop and ask about is jargon.**
-
-- Replacing a term with a plainer technical term is not translation; "a schema is what a table looks like" still fails.
-- Keep strings only they will touch in their original form—commands they type, error messages on screen, field names on forms—but each appears once, immediately followed by a plain-language sentence.
-- The number of words the reader does not understand is allowed to be zero across the whole piece; when unavoidable, keep only one and define it on the spot.
-
-## Must not do
-
-| Must not do | Reason |
+| Read | When |
 | --- | --- |
-| Give a verdict | An explanation says "what this is, what it costs, when it goes wrong", not "so I recommend"; recommendations must be marked separately as recommendations |
-| Hide open questions | An explanation without "what you still need to decide" usually means their decision was made for them |
-| Present the agent's choice as their requirement | What they never said cannot be written as their requirement |
-| Omit costs to be easy to understand | Easy to understand does not mean benefits only; benefits only is sales |
-| Use "industry standard" or "best practice" as a reason | That is authority, not a reason |
-| Invent mechanisms | Things you cannot explain go in the fourth paragraph; do not invent one with a fluent sentence |
-
-## Anti-patterns
-
-| Symptom | Why it is wrong | Change to |
-| --- | --- | --- |
-| Explaining the metaphor throughout instead of the design | The reader learned the metaphor, not the design | After each metaphor paragraph, add one sentence: "so you can do X, and cannot do Y" |
-| One of the four slots is empty | That world cannot support that part and the reader fills in a wrong one | Use plain language for that part, or pick a world with all four filled |
-| Benefits only | The reader has no warning and blames you first when things go wrong | Give at least one cost or one limit per paragraph |
-| Reducing content while calling it translation | They got a simplified version, not the same thing | Do not cut content; keep precision for costs and boundaries |
-| Explaining three designs at once | Three worlds and three rule sets; the reader cannot compare | Explain one at a time; put comparison into the options in the fourth paragraph |
-| Presenting uncertainty as certainty | "Should", "basically", "in theory" leave the reader unable to check | Give a number, or an event they can see |
+| `references/world.md` | Before choosing or testing a metaphor: the four slots, three rules, boundary statement and five questions it must survive. |
+| `references/word-choice.md` | While drafting any term, label or string the reader will see, to decide whether it is jargon. |
+| `references/checklist.md` | Before sending, to run the final self-check list. |
+| `references/pitfalls.md` | Before sending, to check the prohibited moves and the six common anti-patterns and their fixes. |
 
 ## Four special cases
 
@@ -105,13 +69,6 @@ The only criterion: **a word they would stop and ask about is jargon.**
 - **They want a decision, not understanding**: give options, costs and risks directly.
 - **The decision is irreversible and expensive**: what is needed is numbers and failure modes, not metaphors.
 
-## Self-check (before sending)
+## Acceptance check
 
-- All four slots are filled, each with something concrete they recognise.
-- Only one world, with its boundary written after the first metaphor.
-- All five questions were tried; the parts that fail are written as boundaries.
-- All four paragraphs are present: how their world changes, why do it, how, and what they still need to decide.
-- After every abstract claim, there is a situation they will meet tomorrow.
-- Every number has a unit.
-- At least one cost, and it is clear who pays it.
-- No tone of verdict.
+Before sending, run the self-check in `references/checklist.md`.

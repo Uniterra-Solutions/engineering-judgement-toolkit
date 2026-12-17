@@ -29,6 +29,8 @@ The first product of optimization is not faster code but a **measuring instrumen
 - **Coefficient of variation (CV) ceiling**: a measurement with `stdev/mean` above about 5% cannot be a conclusion, only a direction.
 - **Fix the environment**: CPU frequency, container CPU quota, background load and CPU affinity. Cross-machine comparisons are meaningless.
 
+- **Look at the worst case**: fast on average does not mean fast at p99; with a skewed data distribution, the average is only self-comfort.
+
 ## Negative control (A/A test)
 
 Run the same code twice and get two numbers; **their gap is your resolution**.
@@ -58,6 +60,8 @@ Wall time equals CPU time plus waiting, and waiting comes from I/O, locks, GC an
 | OS page cache | Reading the file a second time never touches disk | Measure cold start, or use `O_DIRECT` and a new process |
 
 ## Reconciliation: where did the cost move
+
+- **Reconcile every axis**: latency, throughput, memory, number of I/O operations and correctness. If a win on one axis is paid for on another, write that down.
 
 Every "faster" must be asked one question: **where is the price paid**.
 

@@ -40,77 +40,48 @@ Three artefacts must be handed over:
 
 Together these have five checkable properties: the assertion fails on the red commit, passes on the green commit, is false for the negative control, every step of the condition chain has a citation, and the pin fails on unfixed and passes on fixed.
 
-## Write the assertion first
+## Fast path
 
-**One, state it from the result.** The assertion reads what the caller can get: return value, exception, status code and written bytes. An assertion that reads internal state writes the guessed mechanism into the premise: it proves "this path exists", not "this result exists".
+**One, write the assertion first.** State it from the result; build the negative control now; check both red and green. Recognise the strength level you need (levels 1 to 3) before searching; see `references/oracle.md` for what each level establishes, the fingerprint, negative-control options and red-green rules.
 
-**Two, build the negative control now.** Another bug's stack trace, another revert path, or the same symptom on another code path can serve. A control built afterwards only confirms what you already believe.
-
-**Three, check both red and green.** An assertion that only passes on the green commit may just mean "no exception"; one that only holds on the red commit may mistake the bug's message for the specification.
-
-There are three strength levels; first recognise which one you need:
-
-| Level | What it establishes | When to use |
-| --- | --- | --- |
-| 1 | the same result: type, message and status code | the minimum for reproduction |
-| 2 | the same failure point: `site`'s `file:line` | when pinning, because messages change but locations do not wander |
-| 3 | the same mechanism: the same missing guard | the regression test after the fix |
-
-A level 3 assertion already contains the mechanism, so it can only be written after the condition chain exists, not as the starting point of the search.
-
-## Reverse: from the failure point upward
-
-At each layer of the failure point ask three questions:
+**Two, reverse from the failure point upward.** At each layer ask three questions:
 
 1. To fail here, what did the layer above pass in—a value range, a type, or a state?
 2. For that to hold, which way must the previous guard go?
 3. Following that back to the entry point, what does the first segment of input look like?
 
-Write one row per layer; the condition chain is that sequence. This step uses reading and arithmetic, not running; the list of reversible predicates, the techniques for solving inputs from conditions, and the fallback when reversal fails are all in `references/constraints.md`.
+Write one row per layer; the condition chain is that sequence. This step uses reading and arithmetic, not running; the predicate catalogue, structural boundaries, input-solving order and commonly missed guards are in `references/reversal.md`.
 
-## When to fall back to search
+**Three, fall back to search only where reversal fails.** Some segment may be irreversible or unreadable; finish the reversible part first, then order the remainder by cost. When to fall back and the three fallbacks are in `references/search-fallback.md`.
 
-When some segment of the condition chain is irreversible or unreadable:
+**Four, answer reachability and satisfiability separately.** A condition can be satisfiable but unreachable, reachable but unsatisfiable, or both; see `references/reachability.md` for the state-graph and call-graph checks.
 
-- the internals of hash, encryption, signature and serialization formats;
-- external state: time, randomness, and other services;
-- a dependency with no source code;
-- data a guard depends on that only exists at runtime.
-
-Before falling back, finish the part that can be reversed, because it usually shrinks the space by an order of magnitude. Order the remainder by cost: enumerate (small space), bounded sampling (large space, shallow path), then guided search (long path). Space, seed and budget matter only for sampling, so they appear here, not up front.
-
-## Answer reachability and satisfiability separately
-
-- **Satisfiable but unreachable**: the condition can hold but an earlier guard excludes it. That is not this path—either take another path, or that guard itself is the defect.
-- **Reachable but unsatisfiable**: the path can be walked but some segment of the condition chain cannot be achieved under legal input. That bug needs an illegal state, and that fact is itself a finding.
-- **Both hold** and it is a reproduction.
-
-## Minimise
-
-Reversal usually gives "satisfies the constraints", not "minimal". So delete item by item: remove one input element, rerun the assertion, and keep the deletion if it still fails.
+**Five, minimise.** Reversal usually gives "satisfies the constraints", not "minimal". So delete item by item: remove one input element, rerun the assertion, and keep the deletion if it still fails.
 
 Keep the pre-minimisation version as an audit trail, because it is the only thing that explains why this path and not another.
 
-## Criteria
+## Reference routing
 
-- Can the assertion be run by someone who does not know the mechanism, i.e. does it read only the result and not internals?
-- Does every step of the condition chain have `path:line`? For a step without one, was it read or guessed?
-- Is the input within the declared space? If not, fix the declaration of the space first.
-- Is the negative control really false? If it is true, the assertion catches something more general.
-- Does the same assertion pass on the fixed commit?
-
-## Must not do
-
-| Must not do | Reason |
+| Read | When |
 | --- | --- |
-| Assume the mechanism first, then look for evidence | After "I think it's a race", every search verifies that sentence |
-| Use internal state as the assertion | That is circular: it proves the path exists, not the result |
-| Use "not the expected result" as the assertion | Every bug satisfies it |
-| Check only red, or only green | Both red and green can produce fake assertions |
-| Build the negative control afterwards | That only confirms a conclusion already believed |
-| Treat "not found" as a conclusion | Not found proves some declaration is wrong—space too narrow, assertion too wide, or path judged wrong—state which |
-| Treat a seed as input | A seed means something only beside the generator version that produced it |
-| Claim it is fixed | The pin and guard are the deliverable; fixing is a trade-off for people to decide |
+| `references/oracle.md` | Before writing or strengthening the assertion; for the observable surfaces, fingerprint, strength levels, negative control, red-green checks and making a silent failure observable. |
+| `references/reversal.md` | While reversing guards into the condition chain; for the three objects, reversible-predicate catalogue, four structural boundaries, input-solving order, commonly missed guards and reversal anti-patterns. |
+| `references/search-fallback.md` | When a segment is irreversible or unreadable; for triggers, fallback order, divide and conquer, equivalent conditions and guided search. |
+| `references/reachability.md` | After deriving the condition chain; to separate satisfiability from reachability and check the state graph or call graph. |
+| `references/pitfalls.md` | Before committing to a reproduction; for the prohibited shortcuts and why each fails. |
+| `references/checklist.md` | Before handing over the reproduction; for the acceptance criteria and the final self-check list. |
+
+## Acceptance
+
+Before delivering, run the acceptance criteria and self-check in `references/checklist.md`.
+
+## Hard invariants
+
+- Never assume the mechanism first, use internal state as the assertion, use "not the expected result", check only red or only green, or build the negative control afterwards.
+- Treat "not found" as a finding about the declaration (space too narrow, assertion too wide, or path judged wrong), not as a conclusion; treat a seed as input only beside its generator version.
+- Do not claim it is fixed: the pin and guard are the deliverable; fixing is a trade-off for people to decide.
+
+The reasons and the full prohibited-shortcuts table are in `references/pitfalls.md`.
 
 ## Five special cases
 
@@ -119,12 +90,3 @@ Keep the pre-minimisation version as an audit trail, because it is the only thin
 - **Concurrency and timing**: there is replay only with a frozen clock and scheduling; if you cannot, take another path and turn the race into an ordering problem on a single thread.
 - **Bug in a third-party dependency**: the condition chain stops at the dependency boundary, the pin is at the boundary, and you do not look into someone else's implementation.
 - **A case that still fails after the fix is another defect**: keep both, pin both.
-
-## Self-check
-
-- The assertion was run on both red and green, with the expected results.
-- The negative control is false.
-- Every row of the condition chain has a citation, and the irreversible segment is marked.
-- The input is minimal, and the pre-minimisation version is kept.
-- The pin runs from a clean clone: fails on unfixed, passes on fixed.
-- All four sections of `BUG-<n>-<slug>.md` are answered, and "why" names the missing guard.

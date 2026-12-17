@@ -1,5 +1,7 @@
 # testing — each test method, and where it applies
 
+The eight test methods (exhaustive testing, property-based testing, bounded exhaustive testing, contract testing, record and replay, mutation testing, rejection testing, and scripted test double)—where each applies and where the oracle comes from—are collected below.
+
 What to test is decided by **position**, and right or wrong is decided by the **oracle**. The closer the oracle is to the problem statement, the more valuable the test; if the oracle is copied from the implementation, the test only proves the code equals itself.
 
 ## Starting point: test answers, not state

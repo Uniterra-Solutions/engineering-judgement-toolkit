@@ -313,7 +313,7 @@ What a skill deliberately does not do:
 ## Layout
 
 ```
-plugin.yaml                 Hermes manifest (name: engineering-judgement-toolkit, version: 6.0.0)
+plugin.yaml                 Hermes manifest (name: engineering-judgement-toolkit, version: 6.1.0)
 __init__.py                 thin Hermes adapter over core/skills.py: register(ctx) per skill directory
 package.json                Pi package + dsh bundle manifest: pi.skills -> ./skills, dsh.bundle -> ./dsh/cordis.patch.yml, version stamped
 .antigravity-plugin/
@@ -379,9 +379,10 @@ stamps it into `plugins/engineering-judgement-toolkit/plugin.json`,
 `plugins/engineering-judgement-toolkit/.codex-plugin/plugin.json`,
 `plugins/engineering-judgement-toolkit/.muse-plugin/plugin.json`, `.antigravity-plugin/plugin.json`,
 `package.json` (shared by Pi and dsh), and the plugin entries of `.claude-plugin/marketplace.json` and
-`.grok-plugin/marketplace.json`; `--check` fails when any of them drifts. Version `6.0.0` is a major bump
-because the rename changes every skill namespace, so a saved old-namespace invocation must stop resolving
-rather than resolve to something else. Each `SKILL.md` carries its own version under `metadata.version` (a
+`.grok-plugin/marketplace.json`; `--check` fails when any of them drifts. Version `6.1.0` moves domain
+knowledge out of each `SKILL.md` into single-responsibility `references/` so every `SKILL.md` fits a host's
+8 KB main-prompt cap; `6.0.0` was the major bump whose rename changed every skill namespace. Each
+`SKILL.md` carries its own version under `metadata.version` (a
 string-to-string map, not a top-level frontmatter field, because Agent Skills frontmatter allows only `name`,
 `description`, optional `license`, optional `compatibility` and optional `metadata`); per-skill versions move
 independently when a single skill changes, and `plugin.yaml` moves when the set does.

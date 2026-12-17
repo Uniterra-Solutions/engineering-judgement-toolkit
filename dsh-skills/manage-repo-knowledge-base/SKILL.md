@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Cross-platform (Linux, macOS, Windows); requires only an Agent Skills-compatible host."
 metadata:
   author: "Tsz Kin Lai (LaiTszKin), Hermes Agent"
-  version: "2.2.0"
+  version: "2.3.0"
   tags: "repo-knowledge-base, agents-md, codebase-mapping, mermaid"
   related-skills: "architecture-design-methodology"
 ---

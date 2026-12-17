@@ -10,7 +10,7 @@
       "name": "engineering-judgement-toolkit",
       "description": "Engineering Judgement Toolkit: five skills for engineering judgement — architecture design, repository knowledge-base mapping, search-based crash reproduction, algorithmic optimization, and explaining a design to a non-technician.",
       "category": "development",
-      "version": "6.0.0",
+      "version": "6.1.0",
       "source": {
         "type": "local",
         "path": "./plugins/engineering-judgement-toolkit"

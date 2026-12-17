@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Cross-platform (Linux, macOS, Windows); requires only an Agent Skills-compatible host."
 metadata:
   author: "Tsz Kin Lai (LaiTszKin), Hermes Agent"
-  version: "1.1.0"
+  version: "1.2.0"
   tags: "performance, algorithms, complexity, data-structures, measurement"
   related-skills: "architecture-design-methodology, search-based-crash-reproduction"
 ---

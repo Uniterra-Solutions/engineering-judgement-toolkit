@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "engineering-judgement-toolkit",
   "displayName": "Engineering Judgement Toolkit",
-  "version": "6.0.0",
+  "version": "6.1.0",
   "description": "Engineering Judgement Toolkit: five skills for engineering judgement — architecture design, repository knowledge-base mapping, search-based crash reproduction, algorithmic optimization, and explaining a design to a non-technician.",
   "logo": "assets/icon.png",
   "suggestedPrompts": [

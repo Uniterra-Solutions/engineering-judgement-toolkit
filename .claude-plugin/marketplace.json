@@ -11,8 +11,8 @@
     {
       "name": "engineering-judgement-toolkit",
       "source": "./plugins/engineering-judgement-toolkit",
-      "description": "Engineering Judgement Toolkit: five skills for engineering judgement — architecture design, repository knowledge-base mapping, search-based crash reproduction, algorithmic optimization, and explaining a design to a non-technician.",
-      "version": "6.1.0",
+      "description": "Engineering Judgement Toolkit: six skills for engineering judgement — architecture design, refactoring and behavior-preserving migration, repository knowledge-base mapping, search-based crash reproduction, algorithmic optimization, and explaining a design to a non-technician.",
+      "version": "6.2.0",
       "category": "development",
       "tags": [
         "agent-skills",

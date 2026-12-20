@@ -1,6 +1,6 @@
 # Engineering Judgement Toolkit
 
-**Engineering Judgement Toolkit** packages five skills for engineering judgement. Each one is a body of
+**Engineering Judgement Toolkit** packages six skills for engineering judgement. Each one is a body of
 knowledge about a decision, not a stage in a pipeline: an agent that is choosing an architecture, mapping a
 repository, reproducing a crash, replacing a cost function, or explaining a design loads the one it needs and
 is held to the criteria of that decision.
@@ -11,13 +11,14 @@ decide for you, how the result is checked, and what makes it fail.
 | Skill | The decision it owns |
 | --- | --- |
 | `architecture-design-methodology` | Where a piece of state belongs, which layer owns it, and how each layer is tested — four positions, five layers, and the boundary between what an agent may decide and what only the person who defines the problem may |
+| `refactoring-methodology` | How to move one existing decision back to its existing owner without changing behavior: existing business tests as the oracle, one vertical slice at a time, old path deleted in the same slice, no new test scaffolding just to prove code moved |
 | `manage-repo-knowledge-base` | What a directory does today — its observable branches, each with a citation — written into `AGENTS.md` by a syntax-tree scan, with the agent labelling only the intent a machine cannot |
 | `search-based-crash-reproduction` | What "reproduced" means, expressed as an executable assertion, and then the path to that result, reversed out of the guards and the arithmetic rather than sampled |
 | `algorithmic-optimize-methodology` | Which cost function to replace, which technique does it, and how the change is proved on a scale curve rather than a single number |
 | `explain-to-non-technician` | Whether someone who will never read the code can decide with the design — using their own world, built from four slots rather than a list of approved words |
 
 One `skills/` tree at the repo root is the only copy of the content. The host manifests all point at it, so the
-same five skills install into Hermes Agent, Muse, Claude Code, Codex, Grok Build, Google Antigravity and Pi —
+same six skills install into Hermes Agent, Muse, Claude Code, Codex, Grok Build, Google Antigravity and Pi —
 and into DeepSeek Harness (dsh), which names them `engineering-judgement-toolkit-<skill>` because its registry
 accepts a kebab-case name only.
 
@@ -59,7 +60,7 @@ From a local checkout, and without the marketplace step:
 ```bash
 muse plugins install "$(pwd)/plugins/engineering-judgement-toolkit" --scope user
 muse plugins approve engineering-judgement-toolkit
-muse skills list          # expect the five skills, listed bare
+muse skills list          # expect the six skills, listed bare
 ```
 
 `plugins/engineering-judgement-toolkit/.muse-plugin/plugin.json` declares `schemaVersion: 1` and lists every
@@ -84,7 +85,7 @@ The same two steps from a shell, or against a local checkout instead of GitHub:
 ```bash
 claude plugin marketplace add Uniterra-Solutions/engineering-judgement-toolkit   # or: add ./engineering-judgement-toolkit
 claude plugin install engineering-judgement-toolkit@engineering-judgement-toolkit
-claude plugin details engineering-judgement-toolkit      # expect: Skills (5) architecture-design-methodology, …
+claude plugin details engineering-judgement-toolkit      # expect: Skills (6) architecture-design-methodology, …
 ```
 
 The marketplace index is `.claude-plugin/marketplace.json`; the package it lists is
@@ -230,7 +231,7 @@ pi list                    # expect engineering-judgement-toolkit
 ```
 
 `package.json` is also the Pi package manifest: the `pi-package` keyword makes it eligible for the Pi package
-gallery, and `pi.skills` points at the canonical `skills/` tree, so Pi reads the five `SKILL.md` directories
+gallery, and `pi.skills` points at the canonical `skills/` tree, so Pi reads the six `SKILL.md` directories
 directly with no mirror and no prefix. Pi discovers them on startup, advertises each by name and description,
 and loads a body only when the task matches its description or the skill is invoked explicitly:
 
@@ -313,7 +314,7 @@ What a skill deliberately does not do:
 ## Layout
 
 ```
-plugin.yaml                 Hermes manifest (name: engineering-judgement-toolkit, version: 6.1.0)
+plugin.yaml                 Hermes manifest (name: engineering-judgement-toolkit, version: 6.2.0)
 __init__.py                 thin Hermes adapter over core/skills.py: register(ctx) per skill directory
 package.json                Pi package + dsh bundle manifest: pi.skills -> ./skills, dsh.bundle -> ./dsh/cordis.patch.yml, version stamped
 .antigravity-plugin/
@@ -334,6 +335,7 @@ core/                       host-neutral shared code
 skills/                     the only copy of the content, one directory per skill
   architecture-design-methodology/  SKILL.md + references/ (glossary, layers, elements, essential-accidental,
                                     principles, authority, kernel, data, components, plugins, host, testing)
+  refactoring-methodology/      SKILL.md + references/ (decision-rules, anti-patterns)
   manage-repo-knowledge-base/       SKILL.md + assets/ + references/ (tooling, incremental, table-format,
                                     branches, diagrams, diagram-templates, pitfalls, checklist) + scripts/
   search-based-crash-reproduction/  SKILL.md + assets/ + references/ (oracle, reversal, search-fallback,
@@ -379,9 +381,11 @@ stamps it into `plugins/engineering-judgement-toolkit/plugin.json`,
 `plugins/engineering-judgement-toolkit/.codex-plugin/plugin.json`,
 `plugins/engineering-judgement-toolkit/.muse-plugin/plugin.json`, `.antigravity-plugin/plugin.json`,
 `package.json` (shared by Pi and dsh), and the plugin entries of `.claude-plugin/marketplace.json` and
-`.grok-plugin/marketplace.json`; `--check` fails when any of them drifts. Version `6.1.0` moves domain
-knowledge out of each `SKILL.md` into single-responsibility `references/` so every `SKILL.md` fits a host's
-8 KB main-prompt cap; `6.0.0` was the major bump whose rename changed every skill namespace. Each
+`.grok-plugin/marketplace.json`; `--check` fails when any of them drifts. Version `6.2.0` adds the
+`refactoring-methodology` skill (one decision per vertical slice, existing business tests as the oracle, no
+migration test scaffolding); `6.1.0` moved domain knowledge out of each `SKILL.md` into single-responsibility
+`references/` so every `SKILL.md` fits a host's 8 KB main-prompt cap; `6.0.0` was the major bump whose rename
+changed every skill namespace. Each
 `SKILL.md` carries its own version under `metadata.version` (a
 string-to-string map, not a top-level frontmatter field, because Agent Skills frontmatter allows only `name`,
 `description`, optional `license`, optional `compatibility` and optional `metadata`); per-skill versions move

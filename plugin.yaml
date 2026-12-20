@@ -1,10 +1,13 @@
 name: engineering-judgement-toolkit
-version: 6.1.0
+version: 6.2.0
 description: >
-  Engineering Judgement Toolkit — five skills for making and checking engineering decisions.
+  Engineering Judgement Toolkit — six skills for making and checking engineering decisions.
   engineering-judgement-toolkit:architecture-design-methodology describes a program as four positions and places every decision in
   one of five layers, judging a structure by which answer set each layer's state set is built from, and
   telling each position how it is tested.
+  engineering-judgement-toolkit:refactoring-methodology moves one existing decision at a time to its owner, uses
+  existing business tests as the oracle, deletes the old path in the same slice, and refuses test scaffolding
+  built only to prove code moved.
   engineering-judgement-toolkit:search-based-crash-reproduction fixes the assertion first, then reverses the guards a result needs.
   engineering-judgement-toolkit:algorithmic-optimize-methodology replaces the cost function rather than the constant —
   naming the technique and the new curve, and proving both on a measured scale curve.

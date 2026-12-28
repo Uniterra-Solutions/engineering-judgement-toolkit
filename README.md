@@ -315,7 +315,7 @@ What a skill deliberately does not do:
 ## Layout
 
 ```
-plugin.yaml                 Hermes manifest (name: engineering-judgement-toolkit, version: 6.3.0)
+plugin.yaml                 Hermes manifest (name: engineering-judgement-toolkit, version: 6.4.0)
 __init__.py                 thin Hermes adapter over core/skills.py: register(ctx) per skill directory
 package.json                Pi package + dsh bundle manifest: pi.skills -> ./skills, dsh.bundle -> ./dsh/cordis.patch.yml, version stamped
 .antigravity-plugin/
@@ -384,7 +384,11 @@ stamps it into `plugins/engineering-judgement-toolkit/plugin.json`,
 `plugins/engineering-judgement-toolkit/.codex-plugin/plugin.json`,
 `plugins/engineering-judgement-toolkit/.muse-plugin/plugin.json`, `.antigravity-plugin/plugin.json`,
 `package.json` (shared by Pi and dsh), and the plugin entries of `.claude-plugin/marketplace.json` and
-`.grok-plugin/marketplace.json`; `--check` fails when any of them drifts. Version `6.3.0` adds the
+`.grok-plugin/marketplace.json`; `--check` fails when any of them drifts. Version `6.4.0` reworks
+`manage-repo-knowledge-base`: mermaid diagram guidance and artifacts are removed and stripped on rebuild,
+crate knowledge bases gain a Rust test inventory written automatically by the scan (what it tests, why it is
+needed, test strategy), and the generated root `AGENTS.md` indexes every Cargo workspace crate (globs,
+exclude and nested workspaces included), the file tree and each crate knowledge base; `6.3.0` added the
 `write-the-smallest-complete-change` skill (read the change surface, take the first ladder rung that fully
 works, preserve error handling and validation when moving code, test new non-trivial logic only, and never cut
 approved scope or named boundaries); `6.2.0` added the

@@ -1,9 +1,12 @@
 # Engineering Judgement Toolkit
 
-Six skills, each a body of knowledge rather than a step in a pipeline. `architecture-design-methodology`
+Seven skills, each a body of knowledge rather than a step in a pipeline. `architecture-design-methodology`
 judges a structure by which layer owns which state, and tells each position how it is tested;
 `refactoring-methodology` relocates one decision at a time to its owner and keeps existing business tests as
 the oracle instead of building new test scaffolding to prove code moved;
+`write-the-smallest-complete-change` reads the change surface and takes the first ladder rung that fully
+solves the task, testing new non-trivial logic with one small check and never cutting validation, error
+handling, security or approved scope;
 `manage-repo-knowledge-base` writes the observable branches of a unit into `AGENTS.md` from a syntax-tree scan
 and leaves only the intent to be judged; `search-based-crash-reproduction` fixes an assertion on the result
 before it looks for the path that reaches it; `algorithmic-optimize-methodology` replaces a cost function

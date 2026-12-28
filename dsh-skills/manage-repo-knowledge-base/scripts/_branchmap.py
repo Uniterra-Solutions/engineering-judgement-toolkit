@@ -266,7 +266,7 @@ def summarize(rows, carriers, files, limits):
     }
 
 
-def emit(unit, rows, carriers, files, limits, opts) -> None:
+def emit(unit, rows, carriers, files, limits, opts, tests=None) -> None:
     summary = summarize(rows, carriers, files, limits)
     report = {"summary": summary}
     if opts["write"] or opts["diff"]:
@@ -274,7 +274,7 @@ def emit(unit, rows, carriers, files, limits, opts) -> None:
         if limits.get("parse_errors"):
             die(4, "branch-map: parse error; incomplete results cannot be compared or written to the table")
         try:
-            delta = _agents_md.update(opts["write"] or opts["diff"], rows, opts)
+            delta = _agents_md.update(opts["write"] or opts["diff"], rows, tests, opts)
         except (ValueError, OSError) as exc:
             die(1, f"branch-map: {exc}")
         report["delta"] = delta
@@ -294,12 +294,24 @@ def emit(unit, rows, carriers, files, limits, opts) -> None:
                           + item.get("reason", ""))
             pending = len(delta["pending"]) if opts["quiet"] else ", ".join(delta["pending"]) or "-"
             print(f"# pending: {pending}")
+            if "tests" in delta and delta["tests"].get("baseline") != "unsupported":
+                td = delta["tests"]
+                for group in ("added", "removed", "moved"):
+                    print(f"# tests {group}: {len(td.get(group, []))}")
+                    if opts["quiet"]:
+                        continue
+                    for item in td.get(group, []):
+                        print(f"{item['id']} {item['kind']} {item['site']} {item['test']}")
+                tpending = len(td.get("pending", [])) if opts["quiet"] else ", ".join(td.get("pending", [])) or "-"
+                print(f"# tests pending: {tpending}")
         if opts["diff"]:
             if opts["json"]:
                 print(json.dumps(report, ensure_ascii=False, indent=1))
             return
     if opts["json"]:
         report.update(carriers=carriers, branches=rows)
+        if tests is not None:
+            report["tests"] = tests
         print(json.dumps(report, indent=1, ensure_ascii=False))
         return
     if opts["quiet"]:

@@ -26,12 +26,12 @@ class BranchMap(unittest.TestCase):
             return json.loads(p.stdout)
         return p.stderr
 
-    def write(self, *args):
-        return self.cli('--write', self.table, *args)['delta']
+    def write(self, *args, lang='ts'):
+        return self.cli('--write', self.table, *args, lang=lang)['delta']
 
-    def diff(self):
+    def diff(self, lang='ts'):
         before = self.table.read_bytes()
-        out = self.cli('--diff', self.table)
+        out = self.cli('--diff', self.table, lang=lang)
         self.assertEqual(self.table.read_bytes(), before)
         self.assertNotIn('branches', out)
         return out['delta']
@@ -43,6 +43,18 @@ class BranchMap(unittest.TestCase):
             self.assertIn(key, text)
             text = text.replace(key, f'| `B{i:02}` | name | {value} |')
         self.table.write_text(text)
+
+    def label_test(self, test_id, what, why, strategy):
+        lines = self.table.read_text().splitlines()
+        for i, line in enumerate(lines):
+            if line.startswith(f'| `{test_id}` |'):
+                cells = line.split('|')
+                cells[5], cells[6], cells[7] = what, why, strategy
+                lines[i] = '|'.join(cells)
+                break
+        else:
+            self.fail(f'test row {test_id} not found')
+        self.table.write_text('\n'.join(lines) + '\n')
 
     def test_rust_arms_and_paths(self):
         self.rs.write_text('''impl X {fn f(&self, a: bool, b: bool) {
@@ -153,7 +165,14 @@ if (ready) run();''')
 | `B05` | a | `a\|b` | `a` | `index.ts:2` | a | pure cross: other |
 
 ## Selection paths
-keep diagram
+
+<!-- one flowchart TD per entry point; node ids come from the branch table. -->
+```mermaid
+flowchart TD
+  E1(["f(a, b)"])
+  P1{"a<br/>index.ts:2"}
+  E1 --> P1
+```
 <!-- retired: B07 -->
 <!-- study:end -->
 footer
@@ -163,9 +182,14 @@ footer
         self.assertEqual(d['added'][0]['id'], 'B08')
         self.assertEqual(d['moved'][0]['id'], 'B05')
         self.assertEqual(d, self.write())
-        self.assertIn(r'`a\|b` | `a` | `index.ts:3` | a | pure cross: other', self.table.read_text())
-        self.assertIn('keep diagram', self.table.read_text())
-        self.assertTrue(self.table.read_text().endswith('<!-- study:end -->\nfooter\n'))
+        text = self.table.read_text()
+        self.assertIn(r'`a\|b` | `a` | `index.ts:3` | a | pure cross: other', text)
+        self.assertNotIn('keep diagram', text)
+        self.assertNotIn('mermaid', text)
+        self.assertNotIn('flowchart', text)
+        self.assertNotIn('## Selection paths', text)
+        self.assertIn('## Tests', text)
+        self.assertTrue(text.endswith('<!-- study:end -->\nfooter\n'))
         self.assertEqual(self.diff()['baseline'], 'snapshot')
 
     def test_prune_mixed_identical_candidates(self):
@@ -235,6 +259,123 @@ footer
         self.ts.write_text('function broken(')
         self.assertIn('parse', self.cli('--allow-parse-errors', '--write', self.table, code=4))
         self.assertEqual(self.table.read_bytes(), before)
+
+    def test_rust_test_inventory_scan_and_sync(self):
+        self.rs.write_text('''/// Adds one to a flag value.
+///
+/// ```
+/// assert_eq!(rust_case::pick(true), 2);
+/// ```
+pub fn pick(flag: bool) -> i32 { if flag { 2 } else { 0 } }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn unit_one() { assert_eq!(pick(true), 2); }
+    #[tokio::test]
+    async fn async_one() { assert!(true); }
+    #[rstest]
+    fn rst_case() { assert!(true); }
+}
+''')
+        (self.unit / 'tests').mkdir()
+        (self.unit / 'tests' / 'it.rs').write_text('#[test]\nfn integration_one() { assert!(true); }\n')
+        scan = self.cli(lang='rust')
+        names = [(t['kind'], t['name']) for t in scan['tests']]
+        self.assertEqual(names, [
+            ('doc', 'doctest: pick'),
+            ('unit', 'tests::unit_one'),
+            ('unit', 'tests::async_one'),
+            ('unit', 'tests::rst_case'),
+            ('integration', 'integration_one'),
+        ])
+        d = self.write(lang='rust')
+        self.assertEqual(d['tests']['baseline'], 'new')
+        self.assertEqual([t['id'] for t in d['tests']['added']], ['T01', 'T02', 'T03', 'T04', 'T05'])
+        self.assertEqual(d['tests']['pending'], ['T01', 'T02', 'T03', 'T04', 'T05'])
+        self.label_test('T01', 'doc example returns 2', 'doc examples stay compilable', 'compile/doc example')
+        self.label_test('T02', 'flag true returns 2', 'regression on true branch', 'unit assertion')
+        # Move the file contents down a line and remove one test, add another.
+        self.rs.write_text('// shifted\n' + self.rs.read_text().replace(
+            '    #[tokio::test]\n    async fn async_one() { assert!(true); }\n', '').replace(
+            '    #[test]\n    fn unit_one()', '    #[test]\n    fn unit_two() { assert!(true); }\n    #[test]\n    fn unit_one()'))
+        d = self.diff(lang='rust')
+        self.assertEqual([t['test'] for t in d['tests']['added']], ['tests::unit_two'])
+        self.assertEqual([t['test'] for t in d['tests']['removed']], ['tests::async_one'])
+        moved = {t['test'] for t in d['tests']['moved']}
+        self.assertIn('doctest: pick', moved)
+        self.assertIn('tests::unit_one', moved)
+        self.assertNotIn('tests::integration_one', moved)
+        d = self.write(lang='rust')
+        text = self.table.read_text()
+        self.assertIn('doc example returns 2', text)
+        self.assertIn('regression on true branch', text)
+        self.assertIn('retired-tests: T03', text)
+        self.assertNotIn('async_one', text)
+        self.assertIn('unit_two', text)
+        before = self.table.read_bytes()
+        self.write(lang='rust')
+        self.assertEqual(self.table.read_bytes(), before)
+
+    def test_rebuild_removes_old_mermaid_and_upgrades_snapshot(self):
+        self.rs.write_text('''/// ```
+/// assert_eq!(rust_case::f(true), 1);
+/// ```
+pub fn f(x: bool) -> i32 { if x { 1 } else { 0 } }
+#[test]
+fn inline_case() { assert!(true); }
+''')
+        self.cli('--write', self.table, lang='rust')
+        self.label('flag')
+        self.label_test('T01', 'true returns 1', 'keeps branch contract', 'doc example')
+        self.label_test('T02', 'inline test runs', 'smoke check', 'unit assertion')
+        text = self.table.read_text()
+        snapshot = [l for l in text.splitlines() if l.strip().startswith('<!-- branch-map:')][0]
+        old_snapshot = snapshot.replace('"version":2', '"version":1')
+        old_snapshot = old_snapshot.split('"tests":')[0].rstrip(', ') + '} -->'
+        start = text.index('## Tests')
+        end = text.index('<!-- branch-map:')
+        legacy = ('## Selection paths\n\n'
+                  '<!-- one flowchart TD per entry point; node ids come from the branch table. -->\n'
+                  '```mermaid\nflowchart TD\n  E1(["f(true)"])\n  P1{"x<br/>lib.rs:4"}\n```\n\n')
+        old_text = text[:start] + legacy + old_snapshot + '\n' + text[end:].split('-->', 1)[1]
+        self.table.write_text(old_text)
+        before = self.table.read_bytes()
+        d = self.cli('--diff', self.table, lang='rust')['delta']
+        self.assertEqual(self.table.read_bytes(), before)
+        self.assertEqual(d['tests']['baseline'], 'new')
+        self.assertEqual(len(d['tests']['added']), 2)
+        self.write(lang='rust')
+        migrated = self.table.read_text()
+        self.assertNotIn('mermaid', migrated)
+        self.assertNotIn('flowchart', migrated)
+        self.assertNotIn('## Selection paths', migrated)
+        self.assertIn('## Tests', migrated)
+        self.assertIn('flag', migrated)
+        self.assertIn('"version":2', migrated)
+        self.assertIn('`T01`', migrated)
+        self.label_test('T01', 'doc example returns 1', 'doc example stays true', 'doc example')
+        self.write(lang='rust')
+        self.assertIn('doc example returns 1', self.table.read_text())
+        before = self.table.read_bytes()
+        self.write(lang='rust')
+        self.assertEqual(self.table.read_bytes(), before)
+
+    def test_ts_test_section_is_preserved_when_scan_unsupported(self):
+        self.ts.write_text('function f(x){if(x) return 1;}')
+        self.write()
+        text = self.table.read_text()
+        row = '| `T01` | manual test | unit | `index.ts:1` | checks x | prevents regression | unit |'
+        lines = text.splitlines()
+        at = lines.index('## Tests')
+        sep = at + 3
+        self.assertEqual(lines[sep], '| --- | --- | --- | --- | --- | --- | --- |')
+        lines.insert(sep + 1, row)
+        self.table.write_text('\n'.join(lines) + '\n')
+        self.write()
+        self.assertIn(row, self.table.read_text())
+        self.assertNotIn('mermaid', self.table.read_text())
 
 
 if __name__ == '__main__':

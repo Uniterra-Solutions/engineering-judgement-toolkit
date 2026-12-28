@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Plan and apply the same branch delta against a seven-column study table.
+"""Plan and apply the same delta against a crate knowledge base.
 
-Keep annotations in Markdown, not in a cache. The snapshot contains only identity and
-source fingerprints, including the candidates deliberately excluded by --prune. Legacy
-blocks have no evidence about previous branch bodies: identify them in the report.
+A knowledge base has two managed tables inside one study block: the branch table
+and the test inventory. Keep annotations in Markdown, not in a cache. The
+snapshot contains only identity and source fingerprints, including the
+candidates deliberately excluded by --prune. Legacy blocks have no evidence
+about previous branch bodies: identify them in the report.
+
+On every write, sections and fenced blocks left by the old diagram format are
+removed; the managed block is rebuilt from the two current tables.
 """
 
 from __future__ import annotations
@@ -20,12 +25,23 @@ from _branchmap import digest
 BLOCK_BEGIN = "<!-- study:begin -->"
 BLOCK_END = "<!-- study:end -->"
 SECTION = "## Branches"
+SECTION_TESTS = "## Tests"
 TABLE_HEADER = "| id | branch | behaviour (observable) | trigger (citation) | site | example | notes |"
 TABLE_RULE = "| --- | --- | --- | --- | --- | --- | --- |"
+TEST_TABLE_HEADER = "| id | test | kind | site | what it tests | why it is needed | test strategy |"
+TEST_TABLE_RULE = "| --- | --- | --- | --- | --- | --- | --- |"
 RETIRED = re.compile(r"<!--\s*retired:\s*([^>]*?)\s*-->")
+RETIRED_TESTS = re.compile(r"<!--\s*retired-tests:\s*([^>]*?)\s*-->")
 GENERATED = re.compile(r"<!--\s*generated:.*?-->")
 COLUMNS = 7
+TEST_COLUMNS = 7
 SNAPSHOT = "<!-- branch-map: "
+SNAPSHOT_VERSION = 2
+
+MERMAID_FENCE = re.compile(
+    r"(?ims)^[ \t]*(```+|~~~+)[ \t]*mermaid\b[^\n]*\r?\n.*?^[ \t]*\1[ \t]*\r?\n?")
+LEGACY_HEADING = re.compile(r"^([ \t]*)(#{1,6})[ \t]+(?:Selection paths?|Diagrams?)[ \t]*\r?\n?$", re.I)
+LEGACY_COMMENT = re.compile(r"^[ \t]*<!--.*(?:flowchart|diagram).*-->[ \t]*\r?\n?", re.I)
 
 
 def quote(text):
@@ -52,6 +68,52 @@ def split_row(line: str) -> list[str]:
     return [c.strip() for c in re.split(r"(?<!\\)\|", body)]
 
 
+def legacy_artifacts(text: str) -> bool:
+    """True when a file still carries sections or blocks from the old diagram format."""
+    if MERMAID_FENCE.search(text):
+        return True
+    for line in text.splitlines():
+        if LEGACY_HEADING.match(line) or LEGACY_COMMENT.match(line):
+            return True
+    return False
+
+
+def strip_legacy_diagrams(text: str) -> str:
+    """Remove old fenced diagram blocks, their sections and their template comment."""
+    if "```" not in text and "~~~" not in text and "<!--" not in text and "##" not in text:
+        return text
+    text = MERMAID_FENCE.sub("", text)
+    lines = text.splitlines(keepends=True)
+    out, i = [], 0
+    while i < len(lines):
+        line = lines[i]
+        match = LEGACY_HEADING.match(line.rstrip("\r\n") + ("\n" if line.endswith("\n") else ""))
+        if match:
+            level = len(match.group(2))
+            i += 1
+            while i < len(lines):
+                nxt = lines[i]
+                heading = re.match(r"^\s*(#{1,6})\s+", nxt)
+                if heading and len(heading.group(1)) <= level:
+                    break
+                if any(marker in nxt for marker in (BLOCK_BEGIN, BLOCK_END,
+                                                     "<!-- root-index:begin -->",
+                                                     "<!-- root-index:end -->")):
+                    break
+                if (GENERATED.fullmatch(nxt.strip()) or RETIRED.fullmatch(nxt.strip())
+                        or RETIRED_TESTS.fullmatch(nxt.strip())
+                        or nxt.strip().startswith(SNAPSHOT)):
+                    break
+                i += 1
+            continue
+        if LEGACY_COMMENT.match(line):
+            i += 1
+            continue
+        out.append(line)
+        i += 1
+    return "".join(out)
+
+
 def machine_note(branch: dict) -> str:
     """The purity the scan can prove, which is what decides how much the trigger says."""
     if branch.get("purity") != "pure":
@@ -73,6 +135,29 @@ def parse_rows(lines: list[str]) -> list[dict]:
             "site": bare(cells[4]),
             "example": cells[5],
             "notes": cells[6],
+        })
+    return rows
+
+
+def parse_test_rows(lines: list[str]) -> list[dict]:
+    rows = []
+    for line in lines:
+        cells = split_row(line)
+        if len(cells) != TEST_COLUMNS or not re.fullmatch(r"T[0-9]+", bare(cells[0])):
+            raise ValueError("Tests table has the wrong column count or id; keeping the original file")
+        site = bare(cells[3])
+        kind = bare(cells[2]).replace("\\|", "|")
+        name = bare(cells[1]).replace("\\|", "|")
+        file = site.rsplit(":", 1)[0]
+        rows.append({
+            "id": bare(cells[0]),
+            "test": name,
+            "kind": kind,
+            "site": site,
+            "what": cells[4].replace("\\|", "|"),
+            "why": cells[5].replace("\\|", "|"),
+            "strategy": cells[6].replace("\\|", "|"),
+            "owner": digest(kind, name, file),
         })
     return rows
 
@@ -204,11 +289,89 @@ def merge(existing, branches, retired, snapshot, baseline, prune):
     return rows, delta
 
 
+def test_candidate(test):
+    file = test["file"]
+    name = test["name"]
+    kind = test["kind"]
+    return {
+        "site": f"{file}:{test['line']}",
+        "test": name,
+        "kind": kind,
+        "owner": digest(kind, name, file),
+        "what": "", "why": "", "strategy": "",
+    }
+
+
+def describe_test(row):
+    return {"id": row["id"], "test": row["test"], "kind": row["kind"], "site": row["site"]}
+
+
+def match_tests(existing, candidates):
+    remaining = {r["id"]: r for r in existing}
+    unmatched = dict(enumerate(candidates))
+    matched = {}
+
+    def reserve(key):
+        before, after = defaultdict(list), defaultdict(list)
+        for row in remaining.values():
+            before[key(row)].append(row)
+        for i, row in unmatched.items():
+            after[key(row)].append(i)
+        for k, ids in after.items():
+            old = before.get(k, [])
+            if len(old) != len(ids):
+                continue
+            for i, row in zip(ids, old):
+                matched[i] = remaining.pop(row["id"])
+                del unmatched[i]
+
+    reserve(lambda r: (r["owner"], r["site"]))
+    reserve(lambda r: r["owner"])
+    return matched, list(remaining.values())
+
+
+def merge_tests(existing, tests, retired, baseline):
+    delta = {name: [] for name in ("added", "changed", "moved", "removed", "pruned", "pending")}
+    delta["baseline"] = baseline
+    scanned = [test_candidate(t) for t in tests]
+    matched, missing = match_tests(existing, scanned)
+    delta["removed"] = [describe_test(r) for r in missing]
+    retired.extend(r["id"] for r in missing)
+    used = retired + [r["id"] for r in existing]
+    nxt = max((int(i[1:]) for i in used), default=0) + 1
+    rows = []
+    for i, row in enumerate(scanned):
+        old = matched.get(i)
+        if old is None:
+            row["id"] = f"T{nxt:02d}"
+            nxt += 1
+            delta["added"].append(describe_test(row))
+        else:
+            row["id"] = old["id"]
+            row["what"], row["why"], row["strategy"] = old["what"], old["why"], old["strategy"]
+            if old["site"] != row["site"]:
+                delta["moved"].append(dict(describe_test(row), before=describe_test(old)))
+        if not (row["what"].strip() and row["why"].strip() and row["strategy"].strip()):
+            delta["pending"].append(row["id"])
+        rows.append(row)
+    return rows, delta
+
+
 def render(rows):
     out = [TABLE_HEADER, TABLE_RULE]
     for row in rows:
         cells = [quote(row["id"]), row["branch"], row["behaviour"], quote(row["trigger"]),
                  quote(row["site"]), row["example"], row["notes"]]
+        out.append("| " + " | ".join(cells) + " |")
+    return out
+
+
+def render_tests(rows):
+    out = [TEST_TABLE_HEADER, TEST_TABLE_RULE]
+    for row in rows:
+        cells = [quote(row["id"]), row["test"].replace("|", "\\|"), row["kind"],
+                 quote(row["site"]), row["what"].replace("|", "\\|"),
+                 row["why"].replace("|", "\\|"), row["strategy"].replace("|", "\\|")]
         out.append("| " + " | ".join(cells) + " |")
     return out
 
@@ -239,7 +402,26 @@ def provenance(target: str) -> str:
     return "<!-- generated: {} @ {} -->".format(sha, date.today().isoformat())
 
 
-def update(path, branches, opts):
+def _find_table(lines, header, rule, parser, label):
+    headers = [i for i, line in enumerate(lines) if line.strip() == header]
+    if len(headers) > 1:
+        raise ValueError(f"duplicate {label} header; keeping the original file")
+    if not headers:
+        return None, []
+    index = headers[0]
+    if index + 1 >= len(lines) or not rule.fullmatch(lines[index + 1].strip()):
+        raise ValueError(f"{label} table separator row does not match; keeping the original file")
+    end = index + 2
+    while end < len(lines) and lines[end].strip().startswith("|"):
+        end += 1
+    return (index, end), parser(lines[index + 2:end])
+
+
+BRANCH_RULE = re.compile(r"\|(?:\s*:?---+:?\s*\|){7}")
+TEST_RULE = re.compile(r"\|(?:\s*:?---+:?\s*\|){7}")
+
+
+def update(path, branches, tests, opts):
     """A preview and a write have exactly one planner; only the last step differs."""
     root = repo_root(os.path.dirname(os.path.abspath(path)))
     text = ""
@@ -247,6 +429,7 @@ def update(path, branches, opts):
         with open(path, encoding="utf-8", newline="") as fh:
             text = fh.read()
     nl = "\r\n" if "\r\n" in text else "\n"
+    had_legacy = legacy_artifacts(text)
     if BLOCK_BEGIN not in text and BLOCK_END not in text:
         if opts["diff"]:
             raise ValueError("no study block found; create the table with --write first")
@@ -254,45 +437,58 @@ def update(path, branches, opts):
         if head.strip():
             head += nl
         tail = nl
-        lines = ["", "", SECTION, "", TABLE_HEADER, TABLE_RULE, "", "## Selection paths", "",
-                 "<!-- one flowchart TD per entry point; node ids come from the branch table. -->"]
+        lines = ["", "", SECTION, "", TABLE_HEADER, TABLE_RULE]
         baseline = "new"
+        tests_baseline_hint = "new"
     else:
         if text.count(BLOCK_BEGIN) != 1 or text.count(BLOCK_END) != 1:
             raise ValueError("study markers are incomplete or duplicated; keeping the original file")
         head, rest = text.split(BLOCK_BEGIN)
         block, tail = rest.split(BLOCK_END)
+        block = strip_legacy_diagrams(block)
         lines = block.splitlines()
         baseline = "legacy"
+        tests_baseline_hint = "legacy"
 
-    headers = [i for i, line in enumerate(lines) if line.strip() == TABLE_HEADER]
-    if len(headers) != 1:
+    branch_table, existing = _find_table(lines, TABLE_HEADER, BRANCH_RULE, parse_rows, "Branches")
+    if branch_table is None:
         raise ValueError("no single seven-column Branches header found; keeping the original file")
-    start = headers[0]
-    if start + 1 >= len(lines) or not re.fullmatch(r"\|(?:\s*:?---+:?\s*\|){7}", lines[start + 1].strip()):
-        raise ValueError("Branches table separator row does not match; keeping the original file")
-    end = start + 2
-    while end < len(lines) and lines[end].strip().startswith("|"):
-        end += 1
-    existing = parse_rows(lines[start + 2:end])
-    retired = []
+    start, end = branch_table
+    test_table, existing_tests = _find_table(
+        lines, TEST_TABLE_HEADER, TEST_RULE, parse_test_rows, "Tests")
+
+    retired, retired_tests = [], []
     mode = digest(opts["language"], opts["include_tests"], os.path.relpath(opts["unit"], root))
-    snapshot: dict = {"version": 1, "mode": mode}
+    snapshot: dict = {"version": SNAPSHOT_VERSION, "mode": mode}
+    snapshot_loaded = False
     for line in lines:
-        if match := RETIRED.fullmatch(line.strip()):
+        stripped = line.strip()
+        if match := RETIRED.fullmatch(stripped):
             retired.extend(t.strip() for t in match[1].split(",") if t.strip())
-        if line.strip().startswith(SNAPSHOT):
-            if baseline == "snapshot":
+        if match := RETIRED_TESTS.fullmatch(stripped):
+            retired_tests.extend(t.strip() for t in match[1].split(",") if t.strip())
+        if stripped.startswith(SNAPSHOT):
+            if snapshot_loaded:
                 raise ValueError("duplicate branch-map record; keeping the original file")
-            snapshot = json.loads(line.strip()[len(SNAPSHOT):].removesuffix(" -->"))
+            snapshot = json.loads(stripped[len(SNAPSHOT):].removesuffix(" -->"))
             if not isinstance(snapshot, dict) or not isinstance(snapshot.get("rows"), dict):
                 raise ValueError("incomplete branch-map record; keeping the original file")
-            if snapshot.get("version") != 1 or snapshot.get("mode") != mode:
+            version = snapshot.get("version")
+            if version not in (1, SNAPSHOT_VERSION):
+                raise ValueError("unsupported branch-map version; keeping the original file")
+            if snapshot.get("mode") != mode:
                 raise ValueError("scan scope or version mismatch; check unit, language and --include-tests")
+            snapshot_loaded = True
+            snapshot["version"] = SNAPSHOT_VERSION
             baseline = "snapshot"
+            tests_baseline_hint = "snapshot" if isinstance(snapshot.get("tests"), dict) else "legacy"
     ids = [r["id"] for r in existing]
     if len(set(ids + retired)) != len(ids + retired) or any(not re.fullmatch(r"B[0-9]+", i) for i in retired):
         raise ValueError("duplicate or malformed id; keeping the original file")
+    test_ids = [r["id"] for r in existing_tests]
+    if len(set(test_ids + retired_tests)) != len(test_ids + retired_tests) or any(
+            not re.fullmatch(r"T[0-9]+", i) for i in retired_tests):
+        raise ValueError("duplicate or malformed test id; keeping the original file")
     if baseline == "legacy":
         extensions = (".rs",) if opts["language"] == "rust" else (".ts", ".tsx", ".cts", ".mts")
         if any(not row["site"].rsplit(":", 1)[0].endswith(extensions) for row in existing):
@@ -302,21 +498,71 @@ def update(path, branches, opts):
             raise ValueError("table and branch-map ids disagree; keeping the original file")
         for row in existing:
             row["owner"], row["stamp"] = snapshot["rows"][row["id"]]
+        if isinstance(snapshot.get("tests"), dict) and tests is not None:
+            expected_tests = snapshot["tests"]
+            if set(test_ids) != set(expected_tests):
+                raise ValueError("table and branch-map test ids disagree; keeping the original file")
 
     rows, delta = merge(existing, relative(branches, root), retired, snapshot, baseline, opts["prune"])
+    snapshot["version"] = SNAPSHOT_VERSION
+
+    if tests is None:
+        test_rows = existing_tests
+        test_delta = {name: [] for name in ("added", "changed", "moved", "removed", "pruned", "pending")}
+        test_delta["baseline"] = "unsupported"
+    else:
+        if snapshot_loaded and tests_baseline_hint == "snapshot":
+            tests_baseline = "snapshot"
+        elif existing_tests:
+            tests_baseline = "legacy"
+        elif tests_baseline_hint == "new":
+            tests_baseline = "new"
+        else:
+            tests_baseline = "new"
+        test_rows, test_delta = merge_tests(
+            existing_tests, relative(tests, root), retired_tests, tests_baseline)
+        snapshot["tests"] = {r["id"]: [r["owner"], r["site"]] for r in test_rows}
+    delta["tests"] = test_delta
+
     if opts["diff"]:
         return delta
-    body = lines[:start] + render(rows) + lines[end:]
-    body = [line for line in body if not (GENERATED.fullmatch(line.strip())
-            or RETIRED.fullmatch(line.strip()) or line.strip().startswith(SNAPSHOT))]
+
+    body = [line for line in lines if not (
+        GENERATED.fullmatch(line.strip())
+        or RETIRED.fullmatch(line.strip())
+        or RETIRED_TESTS.fullmatch(line.strip())
+        or line.strip().startswith(SNAPSHOT))]
+    branch_table, _ = _find_table(body, TABLE_HEADER, BRANCH_RULE, parse_rows, "Branches")
+    bstart, bend = branch_table
+    body = body[:bstart] + render(rows) + body[bend:]
+    test_table, _ = _find_table(body, TEST_TABLE_HEADER, TEST_RULE, parse_test_rows, "Tests")
+    if test_table is not None:
+        tstart, tend = test_table
+        body = body[:tstart] + render_tests(test_rows) + body[tend:]
+    else:
+        branch_table, _ = _find_table(body, TABLE_HEADER, BRANCH_RULE, parse_rows, "Branches")
+        _, bend = branch_table
+        insertion = ["", SECTION_TESTS, ""] + render_tests(test_rows)
+        body = body[:bend] + insertion + body[bend:]
     while body and not body[-1].strip():
         body.pop()
     if retired:
         body += ["", "<!-- retired: {} -->".format(", ".join(retired))]
+    if retired_tests:
+        body += ["", "<!-- retired-tests: {} -->".format(", ".join(retired_tests))]
     body += ["", SNAPSHOT + json.dumps(snapshot, separators=(",", ":")) + " -->"]
-    if baseline == "snapshot" and body == [line for line in lines if not GENERATED.fullmatch(line.strip())]:
-        return delta  # No source delta: do not churn the commit or date.
     body.append(provenance(root))
+
+    head = strip_legacy_diagrams(head)
+    tail = strip_legacy_diagrams(tail)
+    new_text = head + BLOCK_BEGIN + nl.join(body) + nl + BLOCK_END + tail
+    new_text = strip_legacy_diagrams(new_text)
+
+    def without_generated(value):
+        return "\n".join(line for line in value.splitlines() if not GENERATED.fullmatch(line.strip()))
+
+    if without_generated(new_text) == without_generated(text) and not had_legacy:
+        return delta  # No source delta: do not churn the commit or date.
     with open(path, "w", encoding="utf-8", newline="") as fh:
-        fh.write(head + BLOCK_BEGIN + nl.join(body) + nl + BLOCK_END + tail)
+        fh.write(new_text)
     return delta

@@ -77,7 +77,7 @@ The script starts `notes` with purity, and you may add:
 ## Five special cases
 
 - **A public interface is a branch even with no local caller**: an exported function that says "return `None` when the key does not exist" has its callers in outside projects.
-- **Tests do not enter the table**, unless tests themselves are a deliverable (then use `--include-tests`).
-- **Multiple entry points for the same behaviour each get their own row**; do not merge them, because after merging the diagram has only one terminal and the other path disappears.
+- **Tests do not enter the branch table**; every test case is described in the separate test inventory table. The branch scan still skips tests unless `--include-tests` is set.
+- **Multiple entry points for the same behaviour each get their own row**; do not merge them, because the caller paths are distinct and a merged row hides one of them.
 - **Too many branches to read**: split the directory by entry point to create a package root, rather than cramming into one table.
 - **When the scan result disappoints you**: sparseness may be real (behaviour lives in data), or may be what `# limits` points out (unexpanded macros, `dyn`, `any` and parse errors). Look at limits first, then decide whether to fill in by hand. `machine_tables` is the number of expanded tables, and `machine_payload_unexpanded` counts clauses with payload, where each payload value is one row and still needs manual work.

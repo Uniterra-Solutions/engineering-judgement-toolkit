@@ -36,8 +36,8 @@ jobs:
       - name: Agent Plugins 1.1.0 JSON Schema validation
         run: uv run --no-project --with jsonschema python scripts/validate-plugin-schema.py
 
-      - name: Branch-map tests (tree-sitter Rust and TypeScript)
-        run: uv run --no-project --with tree-sitter --with tree-sitter-rust --with tree-sitter-typescript python -B tests/test_branch_map.py
+      - name: Knowledge-base tests (branch map, test inventory, root index, validation)
+        run: uv run --no-project --with tree-sitter --with tree-sitter-rust --with tree-sitter-typescript python -B -m unittest discover -s tests -p 'test_*.py'
 
       - name: dsh install verification (Stage A; Stage B skipped without dsh)
         run: node scripts/verify-dsh-install.mjs

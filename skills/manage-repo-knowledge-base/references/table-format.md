@@ -1,6 +1,10 @@
-# Table format: seven columns and who fills which
+# Table format: fixed columns and who fills which
 
-The table header is fixed by the script: `| id | branch | behaviour (observable) | trigger (citation) | site | example | notes |`; when the column names do not match, the script refuses to write.
+The script refuses to write when either header or separator row does not match. Section names follow the repo's documentation language; identifiers stay in their original form.
+
+## Branch table
+
+`| id | branch | behaviour (observable) | trigger (citation) | site | example | notes |`
 
 | Column | Who fills it | Content |
 | --- | --- | --- |
@@ -12,4 +16,18 @@ The table header is fixed by the script: `| id | branch | behaviour (observable)
 | example | agent | one concrete input or state that takes this branch |
 | `notes` | script fills `pure`, `state` or `impure`; the agent may add | `cross:`, `unreachable`, `contradicts:` |
 
-Use `assets/AGENTS.template.md` as the starting template; the section names follow the repo documentation language, and non-English repos translate them while keeping identifiers in their original form.
+## Test inventory table
+
+`| id | test | kind | site | what it tests | why it is needed | test strategy |`
+
+| Column | Who fills it | Content |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | script | starting at `T01`; never renumbered or reused |
+| `test` | script | test name or doc-test item from the scan |
+| `kind` | script | `unit`, `integration` or `doc` |
+| `site` | script | `path:line` |
+| **what it tests** | **agent** | the behaviour or invariant this case proves, in one sentence |
+| **why it is needed** | **agent** | the risk or regression it protects against, not "coverage" |
+| **test strategy** | **agent** | how it proves it: unit, table-driven, property, golden, integration, compile/doc example, etc. |
+
+Use `assets/AGENTS.template.md` as the starting template. A blank judgement cell is pending, not finished.

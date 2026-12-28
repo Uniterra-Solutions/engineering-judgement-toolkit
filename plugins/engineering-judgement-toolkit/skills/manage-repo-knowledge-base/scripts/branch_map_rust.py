@@ -38,6 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import _branchmap as bm
 import _machine_macro
+import _test_map
 
 EXT = (".rs",)
 
@@ -539,7 +540,7 @@ def branches_for_fn(src, fn, unit, path, include_tests):
     return rows
 
 
-def scan_file(path, unit, include_tests=False):
+def scan_file(path, unit, include_tests=False, want_branches=True):
     with open(path, "rb") as fh:
         src = fh.read()
     tree = bm.require_tree_sitter("rust", {"rust": "tree_sitter_rust"})["rust"]
@@ -547,26 +548,32 @@ def scan_file(path, unit, include_tests=False):
     parser = Parser(Language(tree.language()))
     root = parser.parse(src).root_node
     errors = max(int(root.has_error), sum(1 for n in walk(root) if n.type == "ERROR" or n.is_missing))
-    rows, carriers = [], carriers_for_file(src, root, path, unit, include_tests)
-    expanded, payload_forms, macros, dynamic = 0, 0, 0, 0
-    for n in walk(root, include_tests):
-        if n.type == "macro_invocation":
-            macros += 1
-            if _machine_macro.is_machine(src, n):
-                found, payload = _machine_macro.rows(src, n, unit, path)
-                rows.extend(found)
-                expanded += bool(found)
-                payload_forms += payload
-        if n.type in FUNCS:
-            rows.extend(branches_for_fn(src, n, unit, path, include_tests))
-        if n.type in ("dynamic_type", "bounded_type"):
-            dynamic += 1
-    return rows, carriers, errors, {
-        "macros_unexpanded": macros - expanded,
-        "machine_tables": expanded,
-        "machine_payload_unexpanded": payload_forms,
-        "dyn_or_impl_trait": dynamic,
-    }
+    rows, carriers = [], []
+    limits = {"macros_unexpanded": 0, "machine_tables": 0,
+              "machine_payload_unexpanded": 0, "dyn_or_impl_trait": 0}
+    if want_branches:
+        carriers = carriers_for_file(src, root, path, unit, include_tests)
+        expanded, payload_forms, macros, dynamic = 0, 0, 0, 0
+        for n in walk(root, include_tests):
+            if n.type == "macro_invocation":
+                macros += 1
+                if _machine_macro.is_machine(src, n):
+                    found, payload = _machine_macro.rows(src, n, unit, path)
+                    rows.extend(found)
+                    expanded += bool(found)
+                    payload_forms += payload
+            if n.type in FUNCS:
+                rows.extend(branches_for_fn(src, n, unit, path, include_tests))
+            if n.type in ("dynamic_type", "bounded_type"):
+                dynamic += 1
+        limits = {
+            "macros_unexpanded": macros - expanded,
+            "machine_tables": expanded,
+            "machine_payload_unexpanded": payload_forms,
+            "dyn_or_impl_trait": dynamic,
+        }
+    tests = _test_map.tests_for_file(src, root, path, unit)
+    return rows, carriers, errors, limits, tests
 
 
 def main(argv):
@@ -578,19 +585,28 @@ def main(argv):
     if not files:
         bm.die(3, f"branch_map_rust: no .rs files under {unit!r}"
                   + (f" matching {opts['select']!r}" if opts["select"] else ""))
+    # The test inventory always scans every file, including test-only files that
+    # the branch table skips unless --include-tests is set.
+    all_files = bm.discover_files(unit, EXT, opts["select"], True, opts["max_files"])
+    all_files = sorted(set(all_files) | set(files))
+    branch_files = set(files)
 
-    rows, carriers, total_errors = [], [], 0
+    rows, carriers, tests, total_errors = [], [], [], 0
     limits = {"macros_unexpanded": 0, "machine_tables": 0,
               "machine_payload_unexpanded": 0, "dyn_or_impl_trait": 0}
-    for f in files:
+    for f in all_files:
+        want_branches = f in branch_files
         try:
-            scanned = scan_file(f, unit, opts["include_tests"])
+            scanned = scan_file(f, unit, opts["include_tests"], want_branches)
         except Exception as exc:  # a crash must not look like "no branches"
             bm.die(4, f"branch_map_rust: failed on {f}: {exc}")
-        r, c, errs, lim = scanned
+        r, c, errs, lim, ts = scanned
+        total_errors += errs
+        tests.extend(ts)
+        if not want_branches:
+            continue
         rows.extend(r)
         carriers.extend(c)
-        total_errors += errs
         for k, v in lim.items():
             limits[k] = limits.get(k, 0) + v
 
@@ -600,9 +616,10 @@ def main(argv):
                   f"evidence. Re-run with --allow-parse-errors to see what parsed.")
     limits["parse_errors"] = total_errors
     rows.sort(key=lambda r: (r["file"], r["line"]))
+    tests.sort(key=lambda r: (r["file"], r["line"], r["name"]))
     if opts["max_branches"]:
         rows = rows[:opts["max_branches"]]
-    bm.emit(f"{unit} (workspace {ws})", rows, carriers, files, limits, opts)
+    bm.emit(f"{unit} (workspace {ws})", rows, carriers, files, limits, opts, tests=tests)
 
 
 if __name__ == "__main__":

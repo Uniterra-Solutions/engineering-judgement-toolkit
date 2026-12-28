@@ -13,7 +13,7 @@ decide for you, how the result is checked, and what makes it fail.
 | `architecture-design-methodology` | Where a piece of state belongs, which layer owns it, and how each layer is tested — four positions, five layers, and the boundary between what an agent may decide and what only the person who defines the problem may |
 | `refactoring-methodology` | How to move one existing decision back to its existing owner without changing behavior: existing business tests as the oracle, one vertical slice at a time, old path deleted in the same slice, no new test scaffolding just to prove code moved |
 | `write-the-smallest-complete-change` | How small a code change should be without leaving the task unfinished: read the change surface, take the first ladder rung that fully works, fix bugs once at the shared root cause, and test new non-trivial logic with one small check without cutting validation, security, accessibility or approved scope |
-| `manage-repo-knowledge-base` | What a directory does today — its observable branches, each with a citation — written into `AGENTS.md` by a syntax-tree scan, with the agent labelling only the intent a machine cannot |
+| `manage-repo-knowledge-base` | What a directory does today — its observable branches and test inventory, each with a citation — written into `AGENTS.md` by a syntax-tree scan, with the agent labelling only the intent a machine cannot; the root `AGENTS.md` indexes every crate, the file tree and every crate knowledge base |
 | `search-based-crash-reproduction` | What "reproduced" means, expressed as an executable assertion, and then the path to that result, reversed out of the guards and the arithmetic rather than sampled |
 | `algorithmic-optimize-methodology` | Which cost function to replace, which technique does it, and how the change is proved on a scale curve rather than a single number |
 | `explain-to-non-technician` | Whether someone who will never read the code can decide with the design — using their own world, built from four slots rather than a list of approved words |
@@ -339,7 +339,8 @@ skills/                     the only copy of the content, one directory per skil
   refactoring-methodology/      SKILL.md + references/ (decision-rules, anti-patterns)
   write-the-smallest-complete-change/  SKILL.md + references/ (change-ladder, scope-and-checks)
   manage-repo-knowledge-base/       SKILL.md + assets/ + references/ (tooling, incremental, table-format,
-                                    branches, diagrams, diagram-templates, pitfalls, checklist) + scripts/
+                                    branches, tests, pitfalls, checklist) + scripts/ (branch maps, root index,
+                                    rebuild, validator)
   search-based-crash-reproduction/  SKILL.md + assets/ + references/ (oracle, reversal, search-fallback,
                                     reachability, pitfalls, checklist)
   algorithmic-optimize-methodology/ SKILL.md + references/ (complexity, structures, techniques, measure,
@@ -371,7 +372,7 @@ scripts/
   check-repo-consistency.py validates JSON/YAML, versions, frontmatter spec fields, stale names and language
   schemas/                  vendored Agent Plugins 1.1.0 JSON Schema used by the offline validator
 .github/workflows/
-  validate.yml              CI: mirrors, Antigravity, Agent Skills, schema, branch-map tests, dsh Stage A, consistency
+  validate.yml              CI: mirrors, Antigravity, Agent Skills, schema, knowledge-base tests, dsh Stage A, consistency
   release.yml               tag v* creates an immutable GitHub Release with the portable plugin ZIP (no npm publish)
 ```
 

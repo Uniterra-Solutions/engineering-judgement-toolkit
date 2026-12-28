@@ -1,5 +1,5 @@
 name: engineering-judgement-toolkit
-version: 6.3.0
+version: 6.4.0
 description: >
   Engineering Judgement Toolkit — seven skills for making and checking engineering decisions.
   engineering-judgement-toolkit:architecture-design-methodology describes a program as four positions and places every decision in
@@ -13,8 +13,9 @@ description: >
   engineering-judgement-toolkit:search-based-crash-reproduction fixes the assertion first, then reverses the guards a result needs.
   engineering-judgement-toolkit:algorithmic-optimize-methodology replaces the cost function rather than the constant —
   naming the technique and the new curve, and proving both on a measured scale curve.
-  engineering-judgement-toolkit:manage-repo-knowledge-base writes each unit's observable branches into AGENTS.md
-  from a syntax-tree scan, leaving only the intent to be judged.
+  engineering-judgement-toolkit:manage-repo-knowledge-base writes each unit's observable branches and test
+  inventory into AGENTS.md from a syntax-tree scan, leaving only the intent to be judged, and builds a root
+  index of every crate, the file tree and every crate knowledge base.
   engineering-judgement-toolkit:explain-to-non-technician re-states a
   design in the reader's own world, so someone outside software can decide with it.
 author: Uniterra Solutions Ltd.

@@ -5,9 +5,23 @@ A component's internal shape is the same as a plugin's: business judgement is wr
 ## 1. The same parts as a plugin
 
 - Judgement is written as pure functions; I/O is not here.
-- Externally declared as a task state machine, making "which states exist and which events advance it" explicit.
+- Exposed as atomic operations plus a task state machine where a real process needs progress tracking, making "which states exist and which events advance it" explicit.
 
 The difference is not in shape but in **whether the problem statement still holds after replacement**: if yes it is a plugin, if no it is a component. The detailed comparison is in `references/plugins.md`.
+
+### Atomic operations versus task machines
+
+A component is not a machine for every function. It owns one coherent answer set: a small set of **atomic operations** over shared data (look up a book, look up a copy's loan situation, register a member, create/read/update/delete a loan record) and, only where needed, the **task machines** for real flows.
+
+Data records carry no lifecycle state. The state belongs to the process: if an operation can be interrupted halfway (for example a lookup loses its connection and must either retry or return a named failure reason), that progress and outcome are a task machine declared with the kernel form. A single pure lookup or CRUD step needs no task machine; wrapping it in one adds a fake state machine without a process.
+
+The task machine lives with the operations it drives in the same feature file or folder. Do not create a `tasks/` directory or a wrapper-only module that merely forwards to pure functions. See [worked-example-library.md](worked-example-library.md) for the book, member and loan-record components.
+
+### Neutral component vocabulary
+
+A component's types, variants and operation names must describe its own answer set, not an external implementation. `ApprovedRoute { venue, route }` is a component word; `ApprovedOrca` is an implementation word leaking into a component. Likewise, an account lifecycle must not name a specific protocol's account type. Replacing a plugin must not require renaming or editing a component declaration; only host wiring may know the provider names.
+
+Names must be self-evident without a comment. If a reader needs a comment to know what `quota` or `activation` owns, rename it to name the answer set.
 
 ## 2. The core technique: express general operations so the outside can inject a plugin's machine
 
@@ -45,11 +59,13 @@ The difference between judging the world yourself and passive evolution can be c
 
 **This is the most easily misread point**: passive evolution is not "not judging". Whether the business allows something still must be judged by the component, because that is its essential complexity; whether the world has reached that step is not its judgement. The former is policy, the latter is fact, and facts are held by lower machines while policy is held here.
 
-## Criteria: three checkable questions
+## Criteria: five checkable questions
 
 1. **If every plugin is replaced, does its state machine have to change?** If yes, accidental complexity leaked in; if no, it is essential complexity.
 2. **Is its input "a machine" or "an implementation"?** A concrete client, concrete SDK type or concrete function as input means the machine was not made the input.
 3. **Does it judge how far the world has evolved?** If so—e.g. "not ready yet", "time is up", "should be in retry"—then the lower layer's reality is duplicated and will drift and omit.
+4. **Does it name a provider, venue, protocol or external format in its types, variants or operations?** If yes, the specialization leaked into the component; move that vocabulary into a plugin and pass neutral facts through host wiring.
+5. **Does every task machine own a real process with progress or outcome, and live beside the operations it drives?** If a machine only wraps one CRUD call or forwards to pure functions, delete it; if its file is a dumping ground like `pure.rs` or `tasks/`, keep the feature together instead.
 
 ## Not here (and where it belongs)
 
@@ -71,6 +87,9 @@ The difference between judging the world yourself and passive evolution can be c
 | Merging two machines into one | The plugin's state set is copied into its own state set | Do not copy; treat the other's answer as an event and let its own state record only business progress |
 | State explosion | State count times event count makes the table unreadable | Split machines by cause of change, or extract pure computation into separate functions |
 | Only forwarding | Every method calls the same downstream and no rule lives here | It is not a component but an adapter; merge it back into a plugin |
+| Provider noun in the component | `ApprovedOrca`, `MarginfiAccount` or an email format appears in a component type even without importing the plugin | Replace with neutral venue/protocol facts; let host wiring supply the plugin's answer |
+| Task machine per CRUD call or `tasks/` wrapper | Every lookup creates a machine; `tasks/` only forwards pure functions | Keep atomic operations in the feature file; declare a task machine only for a process with progress/outcome |
+| Policy caught in a `pure.rs` dumping ground | The feature's pure rules are spread across a generic helper file | Keep the feature's values, operations and task machine together; move each rule to its owner |
 | Cyclic dependency | A needs B's rules and B needs A's | Extract a third component for shared rules, or demote one side to a record type |
 | Hiding configuration in a component | Behaviour depends on an injected switch that comes from configuration | Classification must be part of the code; configuration may only select implementations and parameters |
 
@@ -88,3 +107,5 @@ The difference between judging the world yourself and passive evolution can be c
 - List its own state set and check whether lower-machine states leaked in.
 - List the state machine's cell count and unreachable cells, and point out any machine that is unreadable.
 - Mutate each business rule once and record whether a test fails.
+- Search component types and variant names for provider, venue, protocol or external-format nouns.
+- List every task machine and check it represents a real process, lives beside its operations, and is not a forward-only wrapper.

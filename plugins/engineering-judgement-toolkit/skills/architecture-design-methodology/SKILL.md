@@ -43,6 +43,7 @@ The deliverable is a complete plan for the user, not a piece of modified code. C
 
 ## Fast path
 
+0. **Read the worked example first** for a complete small construction: `references/worked-example-library.md` shows a classic library application recorded as kernel, data, components, plugins and host, with a file tree, atomic operations and task machines.
 1. **Describe the software with the four elements** (object, operation, task, actor): who holds state and who advances what. The minimal complete set and the coarsening boundary are in `references/elements.md`.
 2. **Classify complexity relative to the problem statement**: what still holds after the implementation is replaced is accidental; what no longer holds is essential. When you cannot tell, ask that one question; do not guess. The decision table and misclassification shapes are in `references/essential-accidental.md`.
 3. **Place each decision in one of the five layers** using `references/layers.md`; the per-layer technique and checklists are in the matching reference file.
@@ -53,12 +54,22 @@ The deliverable is a complete plan for the user, not a piece of modified code. C
 
 Place every decision in one of five layers: kernel, data, components, plugins and host. The test is whose declaration is read by whom, not module size; what each layer holds, reads and must not name is in `references/layers.md`.
 
+### Data, atomic operations and task machines
+
+- **Data records carry values and facts, not processes.** A record has fields and types only; no lifecycle state, status enum, derived judgement or method. If a workflow needs to know whether something succeeded, failed or is retrying, that state belongs to a task machine.
+- **A task machine exists for a process, not for every operation.** A lookup, read, create, update or delete can be a plain atomic operation (a pure request/answer). Declare a task machine only when the operation has progress across attempts or an outcome/retry/failure distinction to hand to the caller (for example, a lookup interrupted halfway must retry or return a named failure).
+- **One feature owns its operations and its task machine.** Keep pure functions and the task declaration that drives them in the same feature file or folder. Never add a `tasks/` directory or wrapper file that only forwards to pure functions.
+- **One component owns one coherent answer set.** A component exposes a small set of atomic operations over shared data and the task machines for its real flows. Its vocabulary must be neutral: no provider, venue, protocol or external-format business nouns in its types, variants or operation names (not naming a plugin crate is not enough).
+- **Plugins are replaceable adapters.** One plugin implements one provider/implementation or cause of change (for example one email provider, one database engine, one identity format), exposing atomic CRUD/verify/compare/search operations and task machines for real processes. The host wires it; components never name it.
+- **Hosts can have host components.** A host may be several host components, each owning a global flow (member flow, book flow, loan-record flow, notification) plus a runtime that composes them. The host is the single writer of shared data; wiring may name concrete types to pass values, but must not introduce new business rules or re-decide a lower answer. Never use a `pure.rs` dump as a home for policy.
+
 ### Hard invariants
 
-- **A plugin must not be named by a component**; only wiring knows both sides, so replacing a plugin changes not a word of the component.
+- **A plugin must not be named by a component**; only wiring knows both sides, so replacing a plugin changes not a word of the component. This includes provider/venue/protocol nouns in component type, variant and operation names, not just imports.
 - **Shared data has exactly one writer**: the host. Every other position only reads; a second writer creates a second truth.
+- **One decision has exactly one owner.** Do not keep two copies of the same policy in host and component, two provider mappings, or two redaction helpers; duplication is a second truth even when only one writer exists.
 - **Advancing is table lookup**: all branches are already enumerated by the layer's state machine; there is no second decision or `if` in between.
-- **The host calls only tasks**, never pure functions directly; once a pure function's module appears in the host's dependency list, separation has broken.
+- **The host calls tasks, not pure functions directly**; once a pure function's module appears in the host's dependency list, separation has broken. Do not hide a pure function behind a forward-only task wrapper to satisfy the letter of this rule.
 - **Scheduling state (timing, retry, backoff) must not enter the host's state machine**, or its state set becomes a function of time and bounded exhaustive testing fails.
 - **Never decide the requirement owner's questions** (the requirement, phrasing, state-set boundary, merging change directions, states versus events, essential versus accidental, justification of a split, loosening a criterion). Enumerate consequences, costs and conflicts; do not choose. See `references/authority.md`.
 
@@ -82,3 +93,4 @@ A position is tested only on the answers handed up by the layer below; the lower
 | `references/testing.md` | When deciding which test method applies at a position and where its oracle comes from. |
 | `references/principles.md` | When choosing what to centralise or decentralise, or judging whether an abstraction and a trade-off still pay rent. |
 | `references/authority.md` | When a decision belongs to the requirement owner, when reporting trade-offs, or when checking what the agent may close and reconcile. |
+| `references/worked-example-library.md` | Read first (fast path step 0) for a complete small classic-to-five-layer construction with file trees, atomic operations, task machines, plugins and host components. |

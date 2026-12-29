@@ -19,3 +19,14 @@ Three rules below, each with a visible shape during review:
 There is also a gatekeeping rule: the host is allowed to call only tasks; direct calls to pure functions are not allowed. Once a pure function's module appears in the dependency list, separation has broken. This is the mistake the "largest actor" most easily makes: it sees everything, so it casually makes decisions, and that is no longer wiring but essential complexity absorbed into itself.
 
 There is also a hard limit: scheduling state (timing, retry, backoff) must not be put into the host's state machine. Once put in, the host's state set becomes a function of time, no longer enumerable, and bounded exhaustive testing fails on the spot.
+
+## Concrete shapes that make the criteria checkable
+
+The five positions are easiest to recognise by the shape they leave in a repository (see
+[worked-example-library.md](worked-example-library.md) for a full small example):
+
+- **kernel** holds only the two declaration forms (state machine and data), with no business nouns and no concrete states or fields.
+- **data** holds pure record types with fields and types; records carry no lifecycle state, status or judgement.
+- **components** own a coherent answer set: a small set of atomic operations plus task machines only for real flows. Their type/variant/operation names name the domain answer, never a provider, venue, protocol or external format. A `tasks/` file that only forwards pure functions is not a component boundary.
+- **plugins** are one-per-provider/implementation adapters (for example one email provider, one database engine, one identity format): atomic CRUD/verify/compare/search operations plus task machines only where a process has progress/outcome. Components never name them.
+- **host** is the single writer and largest actor; it may be decomposed into host components for global flows (for example member, book, loan-record, notification) plus a runtime composition root. Wiring names concrete types by value to connect layers, but adds no new business rules and keeps no `pure.rs` policy dump.

@@ -70,6 +70,11 @@ Refuse to mix these into a pure refactor:
 - Move only explicit, already-modeled decisions. Leave scheduling and retry rhythm, backoff, locks, callbacks, reentry,
   cross-file commit order, recovery order, and shared counters in place until they have their own modeled owner.
 - Delete the old duplicate decision path in the same slice. Do not leave two paths deciding the same thing.
+- **Leave no compatibility layer.** In the same change, delete the old modules, files and public paths that are no
+  longer owned, and update every caller, test, doc and generated map to the new owner. Do not keep re-export shims,
+  delegate wrappers, dual paths, transitional aliases or deprecated old APIs "for now". External contracts such as
+  CLI, JSON, wire format, error codes, store schema and legacy input parsing stay unchanged because they are behavior,
+  not internal compatibility layers; keeping their behavior is required, keeping the old internal path is not.
 - Finish and verify one slice before starting the next. Do not partition work by file ownership for parallelism; file
   boundaries prevent edit conflicts, not policy conflicts.
 - If an inventory or file list is used, treat it as a map only: the allocation column locates a destination; the
@@ -81,11 +86,13 @@ Refuse to mix these into a pure refactor:
 All of these must hold before a slice is complete:
 
 1. One duplicated decision point is gone from the host; an existing owner answers it.
-2. The old path is deleted; no second decision, boolean re-check, or dual write remains.
+2. The old path is deleted in this change, including old files/modules/exports; no second decision, boolean
+   re-check, dual write, re-export shim, delegate wrapper, dual path, transitional alias or deprecated old API remains.
 3. Existing business tests pass with unchanged assertions and only mechanical wiring edits.
 4. No new contract layer, test suite, crate, schema, or test-only visibility was added.
-5. Shared data still has one writer; private state stayed private; adjacent-consumer counterexample holds.
-6. Remaining unproven or deferred semantics are named; behavior defects are recorded separately.
+5. Every caller, test, doc and generated map now names the new owner; no compatibility module exists.
+6. Shared data still has one writer; private state stayed private; adjacent-consumer counterexample holds.
+7. Remaining unproven or deferred semantics are named; behavior defects are recorded separately.
 
 Report the decision point, owner, deleted path, existing tests passed unchanged, and unproven semantics. Do not report
 line counts, parallel streams, or test counts as proof of correctness.

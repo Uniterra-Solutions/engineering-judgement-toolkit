@@ -75,7 +75,7 @@ A position is tested only on the answers handed up by the layer below; the lower
 | `references/elements.md` | When describing software with object, operation, task and actor, or checking the coarsening boundary between layers. |
 | `references/essential-accidental.md` | When deciding whether logic is essential or accidental complexity, or diagnosing a misclassification. |
 | `references/kernel.md` | When designing the unified declarations of state machines and data for the repo. |
-| `references/data.md` | When designing the data model: pure data, private types, input domains and global data. |
+| `references/data.md` | When designing the data model: pure data, private data placement and global data (micro type construction and naming live in `write-the-smallest-complete-change/references/implementation-guidance.md`). |
 | `references/components.md` | When designing essential complexity: a component's task state machine and passive evolution. |
 | `references/plugins.md` | When designing accidental complexity: a plugin's pure functions and task state machine. |
 | `references/host.md` | When designing the host body, global state, lifecycle and wiring. |

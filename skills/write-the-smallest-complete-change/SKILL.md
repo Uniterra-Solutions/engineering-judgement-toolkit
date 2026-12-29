@@ -40,7 +40,7 @@ Not for:
    4. Is an already-installed dependency enough? Use it; never add a dependency for a few lines.
    5. Is a one-liner readable at a glance? Keep it one line.
    6. Otherwise, write the smallest workable code.
-3. **Apply the change discipline.** Preserve the existing structure and conventions; deletion beats addition; add no abstraction, wrapper, option or "later" code nobody asked for; keep each feature's pure functions and its task machine together in the feature's own file, which is the interface callers use; use a one-line comment for the reason only when the code cannot express it.
+3. **Apply the change discipline.** Preserve the existing structure and conventions; deletion beats addition; add no abstraction, wrapper, option or "later" code nobody asked for; keep each feature's pure functions and its task machine together in the feature's own file, which is the interface callers use; narrow input types and judge at construction (see `references/implementation-guidance.md`); name each symbol so it says what it is without a comment; use a one-line comment for the reason only when the code cannot express it.
 4. **Fix bugs at the shared root cause.** Before editing, grep every caller of the function you touch and fix the root cause once in shared code. Code you move or merge keeps its existing error handling and validation. Between options of equal size, take the one correct on edge cases.
 5. **Match the check to the logic.** New non-trivial logic gets one small test or an assert-based self-check; trivial edits get none. Known shortcuts carry `shortcut: <limitation>, <when to upgrade>`. The exact boundary is in `references/scope-and-checks.md`.
 6. **Close the reply.** End with one or two sentences on what was skipped or unchecked and any risk the user must know.
@@ -64,6 +64,7 @@ Not for:
 | --- | --- |
 | `references/change-ladder.md` | Before choosing an implementation option: what each of the six rungs means, what "fully works" requires, and how to apply skip, reuse, dependency and comment rules. |
 | `references/scope-and-checks.md` | Before editing and before replying: the change-surface checklist, change discipline, bug-fix and move/merge rules, the test-versus-trivial boundary, shortcut format, authority boundaries and attribution. |
+| `references/implementation-guidance.md` | When constructing a type, placing a validation/judgement check, narrowing an input domain, or naming a new function/type: move judgement to construction with private types, and name the concrete object/purpose rather than a generic category. |
 
 ## Scripts
 

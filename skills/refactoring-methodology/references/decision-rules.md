@@ -29,6 +29,10 @@ Answer these from the formal entry point, not from a file list:
   and its tests; another owner's answer remains unchanged unless it reads a changed input by contract.
 - No new universal contract layer, no per-domain contract modules, no pure forwarding shell, no new crate or schema,
   no public helper for tests. Use existing tasks and answers rather than creating a second framework.
+- Leave no compatibility layer: delete the old file, module and public path in the same slice; update all callers,
+  tests, docs and generated maps to the new owner. Do not keep re-export shims, delegate wrappers, dual paths,
+  transitional aliases or deprecated old APIs. External CLI/JSON/wire/error-code/schema/legacy-input behavior remains
+  unchanged; that is functionality, not an internal compatibility layer.
 
 ## Existing-test rules
 
@@ -51,7 +55,7 @@ Answer these from the formal entry point, not from a file list:
 - Decision point removed:
 - Existing owner that now answers:
 - Existing answer/type consumed (or smallest added type with why existing types were insufficient):
-- Old path deleted in this slice:
+- Old path deleted in this slice (old files/modules/exports, callers/tests/docs/maps updated; no shim/alias/dual path):
 - Existing tests run and result (assertions unchanged; mechanical edits only):
 - Adjacent-consumer counterexample:
 - Deferred implicit semantics left untouched:
@@ -69,3 +73,4 @@ evidence.
 5. Did any existing business assertion change? Why?
 6. Would fixing one policy require editing two owners in sync? If yes, merge or keep the original boundary.
 7. Does the slice separate behavior fixes from pure relocation?
+8. Are all old paths, shims, wrappers, aliases and dual paths gone, with every caller, test, doc and map updated?

@@ -1,6 +1,12 @@
 # host — the holder of global state, and the only external caller
 
-The host is the core's external caller; all its exchanges with components and plugins go through task state machines. It has the same shape as a component—pure functions plus a declared task state machine—the difference being that **global state** is held by it, while local state is held by components.
+The host is the core's external caller; all its exchanges with components and plugins go through their declared operations and task state machines. It has the same shape as a component—pure functions plus a declared task state machine—the difference being that **global state** is held by it, while local state is held by components.
+
+## 0. Host components and runtime
+
+The host may be several **host components** plus a runtime. Each host component owns one global flow/actor over shared state: for example a member-management host component composes the member component with identity verification and fine-record flows; a book-management host component composes the book component and its tasks; a loan-record-management host component composes the loan-record component; a notification host component delivers user notifications and webhooks through provider plugins. The runtime is the composition root that wires the host components, plugins and lower tasks together.
+
+Do not put all global flows into one giant host wiring file, and do not collect host policy in a `pure.rs` dump. A host component may match task outcomes and pass facts to the next task, but it must not re-decide a lower answer or duplicate a decision already owned by a component/plugin. See [worked-example-library.md](worked-example-library.md) for the five host components.
 
 ## 1. The same shape, different state
 
@@ -45,7 +51,7 @@ Scheduling and timing—timers, retry cadence and backpressure—are also at thi
 1. **Is there any direct call to a pure function, i.e. skipping the task?** If so separation is broken.
 2. **Is there time in the state machine?** If states like timeout, retrying or backing off appear, the state set becomes a function of time, no longer enumerable, and bounded exhaustive testing fails on the spot.
 3. **Are there business conditional branches in code?** List every `if` in the host and ask of each "is this wiring or a rule"; if a rule, move it back into a component's table.
-4. **Does it name a concrete business type, or judge progress for a lower layer?** It should only move and advance things; local progress is not its judgement.
+4. **Does it introduce a new business rule or judge progress for a lower layer?** Wiring may name concrete types by value to pass them, but it must not decide them again; local progress is not its judgement.
 
 ## Not here (and where it belongs)
 
@@ -63,6 +69,9 @@ Scheduling and timing—timers, retry cadence and backpressure—are also at thi
 | Symptom | How it shows | Fix |
 | --- | --- | --- |
 | Judging progress for a lower layer | Conditions like "it should be done" or "probably at step two" appear | Delete them; wait for the outcome |
+| All host flows in one file or a `pure.rs` policy dump | One giant wiring file mixes unrelated global flows; helper files accumulate business rules | Split by global flow into host components plus a runtime; keep rules with their lower owner |
+| Host duplicates a lower decision | Host checks a condition the component/plugin already answered, or has a second copy of a mapping | Match the lower answer or permit; delete the duplicate decision |
+| Names a type only to pass it | Host wiring must pass concrete types between layers | Allowed: naming types to pass values is wiring; disallowed only when the host invents a new rule or re-decides the answer |
 | Making decisions casually | "If the amount is less than…, skip" appears | Move into the component's table; the host only looks up the table |
 | Scheduling state in the state machine | wait, retrying, backing off appear in the state set | Keep scheduling outside the state machine; the table expresses only business stages |
 | Configuration becomes a second code | The same code takes completely different decisions because of configuration | Configuration may only select implementation and parameters; decision structure must be in code |
@@ -89,3 +98,5 @@ The host tests **advancement and wiring**, not local business logic:
 - Search for lower-layer calls to the clock and randomness; confirm only the host reads them.
 - List every place that writes shared data and confirm it is only the host.
 - List shutdown cleanup steps and confirm they run in reverse order of startup.
+- List host components and the runtime; confirm each owns one global flow and no giant wiring file or `pure.rs` policy dump exists.
+- Check host code for a second copy of a lower decision; remove it and consume the lower answer instead.

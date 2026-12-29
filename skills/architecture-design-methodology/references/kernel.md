@@ -1,6 +1,6 @@
 # kernel — two unified declarations: state machine and data
 
-The content of the kernel is not utility functions but **two macros**: one to declare a state machine and one to declare data. What these two macros define is "what the basic units of this software consist of", so they are used at every layer, and only for form.
+The content of the kernel is not utility functions but **two declaration forms**: one to declare a state machine and one to declare data. What these two forms define is "what the basic units of this software consist of", so they are used at every layer, and only for form. [worked-example-library.md](worked-example-library.md) shows the two kernel files in a complete small project tree: no business nouns, no concrete states or fields.
 
 A macro here means a template written once and expanded into code by a machine: the writer writes only "what exists", and the machine does the expansion.
 
@@ -97,6 +97,7 @@ The kernel tests whether the form can reject erroneous usage, not business behav
 - **Rejection test**: deliberately write something wrong, e.g. omit a cell for an event, leave a field without a type, hand-write a second standard, then confirm it **cannot pass**; the oracle of this layer is "what it rejects".
 - **Upgrade test**: after adding a macro capability, all existing declarations still pass. An upgrade must not make someone else's code fail, because failure means the upgrade touched the old shape and should be split into two steps.
 - No business nouns should appear in kernel tests.
+- State-machine declarations contain only the form and the owning layer's concrete states/events; data declarations contain fields and types, never lifecycle status or judgement.
 
 ## Reconciliation checklist (the agent can run this itself)
 

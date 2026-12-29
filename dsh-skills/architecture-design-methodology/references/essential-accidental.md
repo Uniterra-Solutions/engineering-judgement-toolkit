@@ -16,3 +16,5 @@ Misclassifying produces three shapes, each with a distinct look in code:
 - **Mixing both in one machine**: one state set holds both business stages and retry counts. The symptom is that the machine cannot be read through, even after pruning.
 
 When you truly cannot tell, there is only one question: after replacing this implementation with another, does the problem statement still hold? Failing to answer usually means the problem statement itself is not clear yet; go back and ask, do not fill it in here.
+
+[worked-example-library.md](worked-example-library.md) shows the classification in a small system: book/member/loan rules and their task machines are components, replaceable email/database/identity providers are plugins, and owner rulings are recorded (including the open option that complex fine rules may split into their own component).

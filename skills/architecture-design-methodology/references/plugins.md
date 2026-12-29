@@ -1,11 +1,11 @@
-# plugins — accidental complexity; called from outside only through a task state machine
+# plugins — accidental complexity; replaceable adapters and their processes
 
 A plugin is where **accidental complexity** lives, because the problem statement still holds after replacing it. Precisely because it will be replaced, its internal shape and the way it is called must be designed separately.
 
 There are two techniques here, one internal and one external:
 
 - Internally, all business judgement is written as pure functions.
-- Externally, it is declared as a task state machine, and every call from external components goes through it.
+- Externally, it is one replaceable provider adapter with atomic operations and, where a real process exists, a task state machine.
 
 ## 1. Internal: all business judgement is pure functions
 
@@ -17,9 +17,11 @@ I/O stays in a small outer layer: receiving data, sending data and waiting all h
 - **Fast**: judgement without waiting, run tens of thousands of times, is just tens of thousands of function calls.
 - **Replaceable**: when the protocol changes, what changes is the small outer send/receive part, and judgement does not move.
 
-## 2. External: declare with a task state machine
+## 2. External: atomic adapter operations plus task machines for processes
 
-**Data itself has no state; what has state is always a process.** What this decides is what a plugin hands to the outside: not a pile of flags, nor an "how far have I got" field, but a **task state machine** (task machine) declaring which states this task has and which events can advance it.
+A plugin is an adapter for one replaceable provider or implementation: one email provider, one database engine, one identity format. It exposes small atomic operations (CRUD for storage and mail, verify/compare/search for identity) and, where the operation is a real process, a declared task state machine.
+
+**Data itself has no state; what has state is always a process.** A single CRUD or verify call needs no state machine; wrapping every call in one creates fake state. A task machine is for a process with progress and outcome: an email send that may be accepted, retried or fail with a named reason; a database operation interrupted halfway; a webhook delivery flow. Its events and states are declared with the kernel form, and the caller sees only the process state and result class, not the plugin's internal variables, caches or connections.
 
 Once declared, the implementation need not be known to external callers, and three things are already known:
 
@@ -27,17 +29,21 @@ Once declared, the implementation need not be known to external callers, and thr
 - Which events can occur now, and which will not.
 - Whether failure is a terminal state, and whether it can be tried again.
 
-A plugin's external interface is therefore "a machine" rather than "a set of functions", because a function can only say "you can call me", while a machine says "this is what you will go through after calling me".
+A plugin's external interface is therefore its declared operations and task machines, not concrete SDK functions.
 
 What the state machine declares is **process state**, not internal data. Intermediate variables, caches and connection pools all stay inside, invisible and unnecessary to the outside, because once internal state leaks out, the implementation is written into the interface.
 
-## 3. Every external component calls a plugin through its task state machine
+### One plugin per cause of change
+
+Make each replaceable provider/implementation its own plugin: `email_google`, `db_sqlite`, `db_postgres` and `identity_eddsa` are separate plugins, not one `providers` directory with branches. A new provider is a new plugin with the same operation shape; replacing one changes no component. Do not leave a compatibility branch for a retired provider inside the plugin shape.
+
+## 3. Every external component calls a plugin through its declared operations and task machines
 
 This is the key to eliminating coupling with external complexity.
 
 Accidental complexity's implementation details always change: protocol revisions, SDK upgrades, error-code renumbering, timeout adjustments. Any caller **directly** attached to those details is bound to the current implementation, so replacing a plugin means changing the caller; and that change pollutes the essential-complexity side with accidental complexity, which is exactly what layering is meant to prevent.
 
-Calling through the task state machine reduces coupling to just the declaration:
+Calling through the declared operations and task machines reduces coupling to just the declaration:
 
 - Events are sent by the caller, and **state and result class** are received by the caller: success, retryable failure, non-retryable failure, or undecidable.
 - What need not and must not be known: which SDK is used, how many internal retries, how the timeout is set.
@@ -49,11 +55,12 @@ Three corollaries follow, each usable to check existing code:
 - **The host only does wiring**: it connects both sides and passes values, and does not call the plugin's internal functions directly.
 - **Plugins must not call each other**; when composition is needed, a component arranges it.
 
-## Criteria: three checkable questions
+## Criteria: four checkable questions
 
 1. **After replacing it, does the problem statement still hold?** If not, it is a business rule and belongs to a component.
 2. **Is all its judgement inside pure functions?** If judgement is buried between I/O and waiting, split it out: extract judgement into pure functions and leave only sending and receiving in I/O.
 3. **Does any external place call its concrete functions directly or name its types?** If so coupling is not eliminated, only moved.
+4. **Is each plugin one provider/implementation or cause of change, with atomic operations where one step suffices and a task machine only for a real process?** If one plugin branches on several providers or wraps every CRUD call in a fake machine, split the providers or remove the fake machine.
 
 ## Not here (and where it belongs)
 
@@ -72,6 +79,8 @@ Three corollaries follow, each usable to check existing code:
 | --- | --- | --- |
 | Judgement buried in I/O | Testing "should it retry" requires starting a real service and waiting for a timeout | Extract judgement into pure functions; I/O only sends and receives |
 | Task state machine only nominal | Only one `run()` externally, no state declared, so the caller guesses progress | Declare state and event; progress is declared, not guessed |
+| Task machine per CRUD/verify call | A one-step storage or identity operation is wrapped as a machine with no real progress | Expose the atomic operation; declare a task machine only for a process with progress/outcome |
+| One plugin for many providers | `email` or `db` contains a provider switch and several SDKs | Split by provider/cause of change (one email provider, one database engine, one identity format per plugin) |
 | Internal state leaks | The interface returns an internal intermediate variable or connection object | Hand out only state, event and result class |
 | Externally attached to implementation | A plugin's types are named by a component or host, internal functions called | Go through the task state machine; convert types at the boundary |
 | Plugin explosion | One plugin per tiny difference, with almost identical interfaces | Split by **cause of change**, not by implementation |
@@ -97,3 +106,5 @@ Three corollaries follow, each usable to check existing code:
 - List the plugin's dependencies and mark edges pointing to another plugin or the host.
 - Check whether third-party types appear in upper-layer signatures.
 - Run the same contract test against each plugin and record whether the results agree.
+- Check each plugin is one provider/implementation; list any provider branches left in one plugin.
+- Check atomic CRUD/verify operations are not wrapped in task machines without a real process.

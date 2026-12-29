@@ -33,6 +33,10 @@ A plugin's external interface is therefore its declared task machines, not concr
 
 What the state machine declares is operation/process state, not internal data. Intermediate variables, caches and connection pools all stay inside, invisible and unnecessary to the outside, because once internal state leaks out, the implementation is written into the interface.
 
+### Why provider adapters also expose task machines
+
+Third-party adapters fail in many provider-specific ways: rate limits, timeouts, authentication refusal, malformed responses, partial writes, temporary unavailability. If a plugin exposes raw SDK calls, those provider details leak to callers as exceptions, codes or strings, and every caller must guess which failures are retryable. A plugin task machine converts the provider's behaviour into a declared set of states and named outcomes. Callers then match every outcome exhaustively (Rust's `match` forces it), and the host decides retry or stop from the outcome class without knowing the SDK. The plugin's pure parsing and classification functions stay private, so a provider change replaces the implementation without changing the caller's contract.
+
 ### One plugin per cause of change
 
 Make each replaceable provider/implementation its own plugin: `email_google`, `db_sqlite`, `db_postgres` and `identity_eddsa` are separate plugins, not one `providers` directory with branches. A new provider is a new plugin with the same operation shape; replacing one changes no component. Do not leave a compatibility branch for a retired provider inside the plugin shape.

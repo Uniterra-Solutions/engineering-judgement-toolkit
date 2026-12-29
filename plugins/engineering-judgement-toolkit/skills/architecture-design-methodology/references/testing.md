@@ -8,6 +8,8 @@ What to test is decided by **position**, and right or wrong is decided by the **
 
 Every exposed atomic operation is declared by a task machine, even a simple lookup or CRUD call whose outcomes are only succeeded or failed. Its machine is tested by bounded exhaustive traversal of its reachable states/events/outcomes; complex failure structures are enumerated as named outcomes so the caller's exhaustive match covers all of them. Private pure functions inside the component/plugin are tested exhaustively or with property-based tests as implementation, but host callers never call them directly. A forwarding-only `tasks/` wrapper without states/outcomes is not a task machine and should be removed; see [worked-example-library.md](worked-example-library.md).
 
+Why is a bounded exhaustive test possible here at all? Because the task machine declares a finite state set, a finite event alphabet and an explicit transition table; the test can walk every reachable path within a bound and check invariants after every step. A raw function with implicit waiting/partial/failure states offers only one happy-path assertion; races, duplicate events, retryable failures and terminal refusals stay untested.
+
 ## Starting point: test answers, not state
 ## Starting point: test answers, not state
 

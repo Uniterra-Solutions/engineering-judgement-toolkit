@@ -19,6 +19,12 @@ Pure functions that compute the transitions and business judgement stay **privat
 
 See [worked-example-library.md](worked-example-library.md) for the book, member and loan-record components where each operation is declared through its task machine.
 
+### Why private functions need a public task machine
+
+Pure functions are excellent for computing and testing judgement, but exposing them directly as the component's API leaves the operation's state implicit. A caller cannot see from a raw return value whether the operation is waiting, retryable, partial or terminally failed; it must inspect strings or flags, duplicate the state in host code, and remember which failures are safe to retry. When a new failure appears, old callers silently mis-handle it.
+
+The task machine is the public boundary because it makes those facts explicit: the operation owns its state set and transitions; the outcome enum forces exhaustive matching (in Rust the compiler rejects a `match` that omits any failure variant); and each named failure gives the host the information to choose retry or stop without re-judging the operation. Private pure functions stay free to change inside the boundary, and the host sees only permits and outcomes. That is also why a task machine must own real states and outcomes rather than merely forward to a function.
+
 ### Neutral component vocabulary
 
 A component's types, variants and operation names must describe its own answer set, not an external implementation. `ApprovedRoute { venue, route }` is a component word; `ApprovedOrca` is an implementation word leaking into a component. Likewise, an account lifecycle must not name a specific protocol's account type. Replacing a plugin must not require renaming or editing a component declaration; only host wiring may know the provider names.

@@ -9,7 +9,7 @@
 
 Together these four form a minimal complete set: any software can be described with them, and dropping any one makes something unsayable. Without object there is nothing to talk about; without operation, state has no source; without task, operations cannot be composed; without actor, there is no arbiter between tasks.
 
-An operation is a pure computation internally, but an **exposed atomic operation is still declared as a task machine**: pending, waiting, succeeded or failed are states of that operation, and the caller receives its typed outcomes/permits. Keeping those states in the operation's task machine is why the caller does not guess what a call returns and is forced (for example by an exhaustive match) to handle every failure outcome.
+An operation is a pure computation internally, but an **exposed atomic operation is still declared as a task machine**: pending, waiting, succeeded or failed are states of that operation, and the caller receives its typed outcomes/permits. Keeping those states in the operation's task machine is why the caller does not guess what a call returns and is forced (for example by an exhaustive match) to handle every failure outcome. The alternative — a raw function returning a value or an error — hides the operation's state, lets callers silently ignore failure classes, and duplicates the operation's state inside the host.
 
 ### The boundary rests on "the layer above recognises only the layer below's answers", not on module size
 

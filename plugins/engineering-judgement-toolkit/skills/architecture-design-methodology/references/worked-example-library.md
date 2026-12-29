@@ -264,6 +264,16 @@ The host flow decides what to do next from those outcomes: retry from a retryabl
 stop on a terminal one, or advance on success. The component does not open a socket, read a
 clock or call a database.
 
+**Why use a task machine instead of exposing the private function directly?** A raw function
+would return one value or error and hide whether the operation was pending, waiting, partial
+or failed; the host would have to guess which errors are retryable, duplicate the operation's
+state in its own flow, and remember what to do for every failure string. With a task machine,
+the operation's state has one owner, the typed outcome enum makes Rust force an exhaustive
+`match` at the caller (a new failure variant becomes a compile error everywhere), named
+failure outcomes let the host choose retry/stop without parsing, and private pure functions
+stay free to change behind the stable declaration. The machine is small for a simple lookup
+and rich only where the operation has many failure kinds.
+
 ### `components/book_management.*`
 
 Each of the following is its **own task machine**, with private parsing/lookup judgement

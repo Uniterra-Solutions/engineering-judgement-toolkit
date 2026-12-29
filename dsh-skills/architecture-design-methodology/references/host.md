@@ -25,6 +25,8 @@ A component's internal functions are not called directly by the host, nor is a p
 
 Every exposed operation has a task machine, even a simple lookup or CRUD call: its success, waiting and failure kinds are states. Matching the returned outcome exhaustively is a feature, not bureaucracy: Rust forces every listed outcome to be handled, so the host cannot silently ignore a failure kind. A host component may decide to retry, stop or choose the next task from the named failure outcome without guessing what the operation returned.
 
+Why must the host go through the machine instead of calling the operation's function? Because the host is the place that decides retry/stop and continues the global flow. If it consumed a raw return value, it would have to reconstruct the operation's state in its own code, guess which errors are retryable, and duplicate knowledge that belongs to the component. Driving the task machine keeps retry policy in the host while keeping operation state and failure classification in the operation's owner.
+
 ## 3. The same shape in two directions: a component pushes local, the host advances global passively
 
 The outcome handed out by a component's machine is the host's event. So how far inside a task it has got need not be judged by the host, because that step is some cell in the component state machine, not something for the host to guess.

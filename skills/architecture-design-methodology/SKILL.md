@@ -65,6 +65,21 @@ Place every decision in one of five layers: kernel, data, components, plugins an
 - **Plugins are replaceable adapters.** One plugin implements one provider/implementation or cause of change (for example one email provider, one database engine, one identity format). Each adapter operation is likewise declared by a task machine with its own outcome/failure states; pure parsing/judgement functions stay private inside the plugin. The host wires it; components never name it.
 - **Hosts can have host components.** A host may be several host components, each owning a global flow (member flow, book flow, loan-record flow, notification) plus a runtime that composes them. Host flow components drive the lower task machines and consume their typed permits/outcomes; they match every outcome exhaustively and may decide to retry from the named failure reason. The host is the single writer of shared data; never use a `pure.rs` dump as a home for policy.
 
+### Why every exposed operation is a task machine
+
+A raw function exposes only a return value or an error. It hides what happened between call and result: is the operation still pending, waiting for I/O, partially applied, retryable, or terminally failed? The caller has to guess the failure shapes, guess whether retrying is safe, and guess what state remains after a partial failure. Adding a new failure later can silently break a caller that only matched the old cases.
+
+Wrapping the atomic operation in a task machine makes the operation's states and outcomes explicit and machine-checkable:
+
+1. **One owner for operation state.** The component or plugin task machine owns whether the operation is pending, waiting, succeeded or failed; the host does not keep a second copy or re-judge success.
+2. **The caller cannot guess.** The outcome is a typed enum. In Rust an exhaustive `match` forces the caller to handle every success and failure variant; adding a new failure becomes a compile error at every caller instead of a silent runtime bug.
+3. **Failures carry meaning.** Named failure outcomes let the host decide retry, stop or next task from the failure kind without parsing error strings or guessing. Retry policy stays in the host; failure classification stays with the operation's owner.
+4. **The boundary is stable.** Private pure functions can change and plugin implementations can be replaced; external callers depend only on the declared states, events, permits and outcomes.
+5. **Behaviour is testable as a state machine.** Every transition and outcome is enumerated, so bounded exhaustive traversal and scripted test doubles can cover partial, delayed, duplicate and failed paths that a raw return value hides.
+6. **Implementation detail stays private.** The caller sees states and outcomes, not internal fields, steps or caches; accidental complexity does not leak upward.
+
+The machine is proportional to the operation: a simple lookup has a small machine (request → succeeded / failed), while a complex operation has a richer machine with many named failure outcomes. Small does not mean stateless.
+
 ### Hard invariants
 
 - **A plugin must not be named by a component**; only wiring knows both sides, so replacing a plugin changes not a word of the component. This includes provider/venue/protocol nouns in component type, variant and operation names, not just imports.

@@ -1,4 +1,4 @@
-# Worked example — library lending system: kernel and data
+# Worked example — library lending system: five layers
 
 This reference turns a small classic three-layer library lending application into the
 five-layer, four-element architecture. All five layers are recorded here: kernel, data,
@@ -75,7 +75,7 @@ The classic structure is easy to start, but it has no single owner for a decisio
 
 ## Classic vs five-layer contrast
 
-Placed side by side, the structural change recorded so far is:
+Placed side by side, the structural change is:
 
 ```text
 classic three-layer / MVC             five-layer separation
@@ -88,15 +88,15 @@ model/       fields + status + ifs    host/        global flows, notification an
 db/          status rows
 ```
 
-| Concern | Classic architecture | Five-layer placement so far |
+| Concern | Classic architecture | Five-layer placement |
 | --- | --- | --- |
-| Lifecycle state | `status` strings on `copy`, `member` and `loan`; checks repeated in controller and service | Data records carry no status. Each component declares the task machine for its flow (for example a lookup that succeeded, is being retried, or failed) using the kernel form |
+| Lifecycle state | `status` strings on `copy`, `member` and `loan`; checks repeated in controller and service | Data records carry no status. Every exposed atomic operation is declared by a task machine with states and typed outcomes (for example a lookup that succeeded, is waiting/retrying, or failed with a named reason) using the kernel form |
 | Decision owner | Split between controller and service; the same state is inspected in several places | Kernel contains form only; data contains shape only; components own the lending requests and their task machines |
 | Data | Model classes mix fields, status and helper methods; rows mirror database tables | `data/` contains pure records: fields and types only, with no methods, judgement or I/O |
 | Time, money and identity | Service calls `now()`, computes fines inline and reads member rows | `Instant` and `Money` are values passed in; data never reads a clock or computes policy |
 | Database, email and identity | Repository and email SDK called directly from service code | Each replaceable provider is a plugin adapter (SQLite/PostgreSQL, Google Mail, EdDSA); the host composes them and owns writes |
 | Change impact | Replacing email or payment touches lending code; changing storage can change model shape | Kernel and data stay unchanged when an external provider or storage implementation changes |
-| Test oracle | Lending tests need a database, a clock or an email mock | Kernel tests check rejection of malformed declarations; data tests check shapes and boundaries; behaviour tests come with later layers |
+| Test oracle | Lending tests need a database, a clock or an email mock | Kernel tests reject malformed declarations; data tests check shapes; each operation task machine is tested by bounded exhaustive traversal and scripted doubles; private pure functions are tested exhaustively or by properties; host tests check wiring and lifecycle |
 
 The contrast is the point of the transformation: the classic tree names technical layers
 (web, service, repository, model, db), while the new tree names **who owns each declaration**
@@ -106,12 +106,13 @@ The contrast is the point of the transformation: the classic tree names technica
 
 - **Object**: book, copy, member, loan record and fine.
 - **Operation**: eligibility, due-date, overdue and fine calculations, and the borrow, return
-  and renew decisions.
-- **Task**: one loan's lifecycle from start to return or close.
+  and renew decisions; each exposed operation is declared by its own task machine.
+- **Task**: each operation's task machine (for example register member, cancel membership,
+  look up book) plus the cross-operation loan flow that drives those tasks.
 - **Actor**: the library system as a whole, handling one task after another over shared state.
 
 The five layers place those pieces by whose declaration is read by whom. This reference records
-only the two lowest layers now.
+all five layers.
 
 ## File tree
 
@@ -129,15 +130,15 @@ library/
 │   ├── member.*                 # Member
 │   ├── loan_record.*            # LoanRecord
 │   └── fine.*                   # Fine
-├── components/
-│   ├── book_management.*        # book lookup, copy status, shelf/loan changes
-│   ├── member_management.*      # membership lookup/register/cancel, fine records
-│   └── loan_record_management.* # loan-record CRUD
-├── plugins/
-│   ├── email_google.*           # Google Mail adapter: CRUD + webhook
-│   ├── db_sqlite.*              # SQLite adapter: CRUD atomic operations
-│   ├── db_postgres.*            # PostgreSQL adapter: CRUD atomic operations
-│   └── identity_eddsa.*         # EdDSA-style identity adapter: verify/compare/search
+├── components/                  # each operation is declared by a task machine
+│   ├── book_management.*        # lookup/copy status/shelf/loan-change operations
+│   ├── member_management.*      # lookup/register/cancel/fine-record operations
+│   └── loan_record_management.* # loan-record create/read/update/delete operations
+├── plugins/                     # each adapter operation is declared by a task machine
+│   ├── email_google.*           # Google Mail task: CRUD + webhook
+│   ├── db_sqlite.*              # SQLite task: CRUD operations
+│   ├── db_postgres.*            # PostgreSQL task: CRUD operations
+│   └── identity_eddsa.*         # EdDSA task: verify/compare/search operations
 └── host/
     ├── member_management.*      # global member flow (member component + identity)
     ├── book_management.*        # global book flow
@@ -159,7 +160,9 @@ initial position, and the result or permit each accepted event hands out. It mus
 machine check that every state-event cell is answered, unreachable states are reported, and
 duplicate targets are visible. It contains no concrete library state or event names.
 
-The concrete loan lifecycle will be declared later by the layer that owns it, using this form.
+The concrete operation task machines (register member, cancel membership, book operations,
+loan-record operations, plugins and host flows) are declared in their owning layers below using
+this form.
 
 ### `kernel/data_model.*`
 
@@ -209,6 +212,8 @@ currency policy.
 | --- | --- | --- |
 | `member_id` | `MemberId` | Member identifier |
 | `name` | `Text` | Member display name |
+| `registered_at` | `Instant` | Recorded registration instant |
+| `cancelled_at` | `Option<Instant>` | Recorded cancellation instant, if cancelled |
 
 ### `data/loan_record.*` — `LoanRecord`
 
@@ -239,87 +244,184 @@ replace a state machine: those states belong to a task declaration made with the
 No methods such as `is_overdue()` or `calculate_fine()`; those judgements belong to a later
 layer. No clock read, network call, database access, email SDK type or mutable global.
 
-## Components — atomic operations and task machines
+## Components — private pure functions declared through task machines
 
 A data record is only data: `Book`, `Copy`, `Member`, `LoanRecord` and `Fine` carry no
-lifecycle state of their own. **State belongs to the flow.** A flow that looks up a book may
-succeed, may be interrupted halfway by a dropped connection, and must then either retry or
-return a named failure reason. That progress and outcome belong to a task machine declared
-with the kernel form; it is not a `status` field on the book or on the loan record.
+lifecycle state of their own. **Operations do have state.** Looking up a book, registering a
+member or updating a loan record can be pending, waiting, succeeded or failed; those are
+states of the operation, not fields on the data. That is why every exposed atomic operation
+is declared by a task machine using the kernel form.
 
-Each component exposes atomic operations over pure data and owns the task machines for the
-flows around those operations. It does not open a socket, read a clock or call a database;
-the later plugin and host layers supply those.
+Inside each component the judgement is written as **private pure functions**; the task
+machine is the only public door. A simple lookup still declares its own states and outcomes
+(for example requested → succeeded / failed); a complex operation declares a richer machine
+with named failure kinds (for example not found, conflict, unavailable, refused). The caller
+receives typed permits/outcomes and must handle every outcome exhaustively. In Rust the
+compiler's exhaustive `match` on the outcome enum forces the caller to cover every possible
+result instead of guessing what a raw return value means.
+
+The host flow decides what to do next from those outcomes: retry from a retryable failure,
+stop on a terminal one, or advance on success. The component does not open a socket, read a
+clock or call a database.
 
 ### `components/book_management.*`
 
-- Atomic operations: look up a book, look up a copy's loan situation, change a book
-  (place on shelf or take off shelf), change a loan situation.
-- Its task machines own the progress and outcomes of these operations, including the
-  halfway-failure question (retry or return a named failure reason).
+Each of the following is its **own task machine**, with private parsing/lookup judgement
+functions and typed outcomes. The host receives permits for storage I/O, sends the result
+back as an event, and matches every outcome exhaustively.
+
+| operation (task machine) | states | permit to host | typed outcomes and failure kinds |
+| --- | --- | --- | --- |
+| `LookupBook` | `Idle` → `AwaitingStore` → `Found` / `Failed` | `ReadBook(book_id)` | `Found(Book)`; `Failed(BookFailure::NotFound \| StoreUnavailable \| PermissionDenied)` |
+| `LookupCopyLoanSituation` | `Idle` → `AwaitingStore` → `Found` / `Failed` | `ReadCopyLoans(copy_id)` | `Found(Vec<LoanRecord>)`; `Failed(BookFailure::NotFound \| StoreUnavailable \| PermissionDenied)` |
+| `ChangeBookShelf` | `Idle` → `AwaitingStore` → `Changed` / `Failed` | `WriteBookChange(book_id, shelf_change)` | `Changed(Book)`; `Failed(BookFailure::NotFound \| Conflict \| StoreUnavailable \| PermissionDenied)` |
+| `ChangeLoanSituation` | `Idle` → `AwaitingStore` → `Changed` / `Failed` | `WriteLoanSituation(copy_id, change)` | `Changed(LoanSituation)`; `Failed(BookFailure::LoanNotFound \| Conflict \| StoreUnavailable \| PermissionDenied)` |
+
+The private functions decide what a book lookup or shelf/loan change means; the host only
+sees the task machine and its typed result.
 
 ### `components/member_management.*`
 
-- Atomic operations: look up membership, register a member, cancel a membership, record
-  fines.
-- If fine rules grow too complex, they may be split into an independent fine-rule component;
-  that split is left open rather than decided here.
-- Its task machines own the progress and outcomes of membership and fine-record flows.
+Each operation is its own task machine; registering a member and cancelling a membership are
+separate machines, not two functions on one vague "member lifecycle" machine and not status
+fields on the `Member` record.
+
+| operation (task machine) | states | permit to host | typed outcomes and failure kinds |
+| --- | --- | --- | --- |
+| `LookupMembership` | `Idle` → `AwaitingStore` → `Found` / `Failed` | `ReadMembership(member_id)` | `Found(Member)`; `Failed(MemberFailure::NotFound \| StoreUnavailable \| PermissionDenied)` |
+| `RegisterMember` | `Idle` → `AwaitingStore` → `Registered` / `Failed` | `StoreMember(member)` | `Registered { member_id }`; `Failed(MemberFailure::InvalidData \| AlreadyRegistered \| StoreUnavailable \| PermissionDenied)` |
+| `CancelMembership` | `Idle` → `AwaitingStore` → `Cancelled` / `Failed` | `WriteCancellation(member_id)` | `Cancelled { member_id }`; `Failed(CancelFailure::MemberNotFound \| AlreadyCancelled \| OutstandingLoans \| StoreUnavailable \| PermissionDenied)` |
+| `RecordFine` | `Idle` → `AwaitingStore` → `Recorded` / `Failed` | `StoreFine(fine)` | `Recorded(Fine)`; `Failed(FineFailure::MemberNotFound \| LoanNotFound \| DuplicateFine \| StoreUnavailable \| PermissionDenied)` |
+
+If fine rules grow too complex, they may be split into an independent fine-rule component;
+that split is left open rather than decided here, but the fine-recording operation still has
+its own task machine and typed outcomes.
+
+#### Example transition table: `RegisterMember`
+
+| state | event | next state | permit / outcome |
+| --- | --- | --- | --- |
+| `Idle` | `RegisterMember(input)` valid | `AwaitingStore` | permit `StoreMember(member)` — host writes to the database |
+| `Idle` | `RegisterMember(input)` invalid | `Failed` | outcome `Failed(MemberFailure::InvalidData)` |
+| `AwaitingStore` | `MemberStored(member_id)` | `Registered` | outcome `Registered { member_id }` |
+| `AwaitingStore` | `StoreFailed(Unavailable)` | `Failed` | outcome `Failed(MemberFailure::StoreUnavailable)` |
+| `AwaitingStore` | `StoreFailed(Permission)` | `Failed` | outcome `Failed(MemberFailure::PermissionDenied)` |
+| `AwaitingStore` | `StoreFailed(AlreadyExists)` | `Failed` | outcome `Failed(MemberFailure::AlreadyRegistered)` |
+
+```text
+RegisterMemberOutcome =
+  | Registered { member_id }
+  | Failed(MemberFailure)
+
+MemberFailure =
+  | InvalidData
+  | AlreadyRegistered
+  | StoreUnavailable
+  | PermissionDenied
+```
+
+The host drives the task machine: it receives the `StoreMember` permit, performs storage I/O
+through a plugin/host adapter, sends `MemberStored` or `StoreFailed` back as an event, and
+matches the outcome exhaustively. A retryable failure such as `StoreUnavailable` lets the
+host choose to retry; `AlreadyRegistered` or `PermissionDenied` tells it to stop. The host
+never guesses what the operation returned and never calls the private validation function
+directly.
+
+#### Example transition table: `CancelMembership`
+
+| state | event | next state | permit / outcome |
+| --- | --- | --- | --- |
+| `Idle` | `CancelMembership(member_id)` allowed | `AwaitingStore` | permit `WriteCancellation(member_id)` |
+| `Idle` | `CancelMembership(member_id)` unknown member | `Failed` | outcome `Failed(CancelFailure::MemberNotFound)` |
+| `Idle` | `CancelMembership(member_id)` already cancelled | `Failed` | outcome `Failed(CancelFailure::AlreadyCancelled)` |
+| `Idle` | `CancelMembership(member_id)` has outstanding loans | `Failed` | outcome `Failed(CancelFailure::OutstandingLoans)` |
+| `AwaitingStore` | `CancellationStored` | `Cancelled` | outcome `Cancelled { member_id }` |
+| `AwaitingStore` | `StoreFailed(Unavailable)` | `Failed` | outcome `Failed(CancelFailure::StoreUnavailable)` |
+
+Again private functions decide whether cancellation is allowed; the public task machine
+carries state and typed outcomes. The host decides whether an outcome such as
+`StoreUnavailable` is retried or terminal, and matches every variant exhaustively.
 
 ### `components/loan_record_management.*`
 
-- Atomic operations: create, read, update and delete loan records (CRUD).
-- Its task machines own the progress and outcomes of loan-record flows, including retry and
-  failure reporting when a flow does not complete.
+Create, read, update and delete are four separate task machines, each with its own permit,
+states and typed failure outcomes. Even a simple CRUD operation uses a task machine; its
+private validation/record-building functions are never called by the host.
 
-## Plugins — replaceable external adapters
+| operation (task machine) | states | permit to host | typed outcomes and failure kinds |
+| --- | --- | --- | --- |
+| `CreateLoanRecord` | `Idle` → `AwaitingStore` → `Created` / `Failed` | `StoreLoanRecord(record)` | `Created(LoanRecord)`; `Failed(LoanFailure::InvalidRecord \| AlreadyExists \| MemberNotActive \| CopyUnavailable \| StoreUnavailable \| PermissionDenied)` |
+| `ReadLoanRecord` | `Idle` → `AwaitingStore` → `Found` / `Failed` | `ReadLoanRecord(loan_id)` | `Found(LoanRecord)`; `Failed(LoanFailure::NotFound \| StoreUnavailable \| PermissionDenied)` |
+| `UpdateLoanRecord` | `Idle` → `AwaitingStore` → `Updated` / `Failed` | `WriteLoanRecord(record, change)` | `Updated(LoanRecord)`; `Failed(LoanFailure::NotFound \| Conflict \| InvalidRecord \| StoreUnavailable \| PermissionDenied)` |
+| `DeleteLoanRecord` | `Idle` → `AwaitingStore` → `Deleted` / `Failed` | `DeleteLoanRecord(loan_id)` | `Deleted { loan_id }`; `Failed(LoanFailure::NotFound \| Conflict \| StoreUnavailable \| PermissionDenied)` |
 
-A plugin is the replaceable implementation of one accidental concern. It exposes atomic
-operations and its own task machines in a shape the component understands; it does not name
-the host or another plugin. A component never names a plugin.
+## Plugins — replaceable external adapters declared through task machines
+
+A plugin is the replaceable implementation of one accidental concern. Every adapter operation
+is declared by its own task machine in a shape the component understands, over **private**
+pure functions; it does not name the host or another plugin. A component never names a plugin.
+Each task machine carries its own typed failure outcomes so the host can decide retry or stop.
 
 ### `plugins/email_google.*`
 
-Google Mail adapter with the usual create/read/update/delete operations plus a webhook for
-incoming mail events. Another email provider is another plugin with the same shape.
+| operation (task machine) | states | permit to host | typed outcomes and failure kinds |
+| --- | --- | --- | --- |
+| `CreateMail` / `ReadMail` / `UpdateMail` / `DeleteMail` | `Idle` → `AwaitingProvider` → `Succeeded` / `Failed` | `SendProviderRequest(op)` | success payload; `Failed(MailFailure::Unauthorized \| NotFound \| RateLimited \| ProviderUnavailable \| Rejected \| MalformedResponse)` |
+| `ReceiveWebhook` | `Idle` → `AwaitingProvider` → `Received` / `Failed` | `ReadWebhook` / `AcknowledgeWebhook(event_id)` | `Received(events)`; `Failed(WebhookFailure::Unauthorized \| Malformed \| ProviderUnavailable \| Rejected)` |
+
+Email and provider details stay private; another email provider is another plugin with the
+same task-machine shapes and its own internal pure functions.
 
 ### `plugins/db_sqlite.*` and `plugins/db_postgres.*`
 
-One database adapter per storage engine. Each exposes CRUD atomic operations; SQLite and
-PostgreSQL are separate plugins so switching the store does not change the component or data
-shapes.
+One database adapter per storage engine. Each CRUD operation is a separate task machine with
+the same operation shape across engines; SQLite and PostgreSQL are separate plugins, so
+switching the store changes no component or data shape.
+
+| operation (task machine) | states | permit/outcome boundary |
+| --- | --- | --- |
+| `CreateRecord` / `ReadRecord` / `UpdateRecord` / `DeleteRecord` | `Idle` → `AwaitingStore` → `Succeeded` / `Failed` | SQL is private; typed outcomes `Succeeded(result)` or `Failed(StoreFailure::Unavailable \| NotFound \| Conflict \| ConstraintViolation \| PermissionDenied \| StorageFull)` |
 
 ### `plugins/identity_eddsa.*`
 
-EdDSA-style identity verification adapter (for example Ed25519) with basic verification,
-comparison and search operations. Other signature or identity formats become their own adapter
-plugins.
+EdDSA-style identity verification adapter (for example Ed25519). Verification, comparison and
+search are separate task machines with their own failure outcomes; other signature or
+identity formats become their own adapter plugins with the same task-machine shape.
+
+| operation (task machine) | states | typed outcomes and failure kinds |
+| --- | --- | --- |
+| `VerifySignature` | `Idle` → `AwaitingInput` → `Verified` / `Rejected` / `Failed` | `Verified { signer }`; `Rejected(VerifyFailure::BadSignature)`; `Failed(VerifyFailure::MalformedSignature \| MalformedPublicKey \| UnsupportedAlgorithm)` |
+| `CompareKeys` | `Idle` → `AwaitingInput` → `Equal` / `Different` / `Failed` | `Equal` / `Different`; `Failed(InputFailure::MalformedKey \| UnsupportedAlgorithm)` |
+| `SearchKey` | `Idle` → `Searching` → `Found` / `NotFound` / `Failed` | `Found(key)` / `NotFound`; `Failed(InputFailure::MalformedKey \| UnsupportedAlgorithm \| StorageUnavailable)` |
 
 ## Host — global flows, notification and runtime
 
 The host is the largest actor. It owns global state and is the only writer of shared data. Its
 components compose the tasks of the lower layers into global flows; the runtime wires them
-together and supplies the real I/O, clock and storage adapters.
+together and supplies the real I/O, clock and storage adapters. Host flow components drive
+lower task machines, receive typed permits/outcomes, match every outcome exhaustively, and
+decide retry/stop/next-task from the outcome kind.
 
 ### `host/member_management.*`
 
-Global member flow: composes the `member_management` component with the identity verification
-plugin (and the fine-record flow) into one hosted flow.
+Global member flow: drives the `member_management` component tasks and the identity
+verification plugin tasks (and the fine-record flow), handling every typed outcome and
+choosing retry/stop/next step.
 
 ### `host/book_management.*`
 
-Global book flow: composes the `book_management` component and its tasks with the host's
-storage and lookup wiring.
+Global book flow: drives the `book_management` component task machines over the host's
+storage and lookup ports, matching each outcome and choosing the next step.
 
 ### `host/loan_record_management.*`
 
-Global loan-record flow: composes the `loan_record_management` component and its tasks with
-the hosted storage and member/book flows.
+Global loan-record flow: drives the `loan_record_management` task machines with the hosted
+storage and member/book flows, handling every failure outcome explicitly.
 
 ### `host/notification.*`
 
-Global notification flow: notifies users and delivers webhooks through the email and other
-provider plugins.
+Global notification flow: drives the email and other provider plugin task machines to notify
+users and deliver webhooks, deciding retry or stop from typed outcomes.
 
 ### `host/runtime.*`
 
@@ -327,9 +429,11 @@ The main runtime: wires the five host components together into one running syste
 
 ## Boundaries that stay after the recording
 
-- Components declare abstract requests and task machines; they do not name plugins, the host,
-  databases, mail providers or identity formats.
+- Every exposed component/plugin operation is declared by a task machine with its states,
+  permits and typed outcomes; implementation pure functions stay private inside the feature.
+- Components do not name plugins, the host, databases, mail providers or identity formats.
 - Plugins hold replaceable provider specifics and are named only by host wiring.
-- Data records stay state-free; task progress and outcomes live in task machines.
-- The host is the single writer of shared data; providers and storage are reached through
-  plugins.
+- Data records stay state-free; operation states, progress and failure outcomes live in task
+  machines.
+- Host flow components drive task machines, match every outcome exhaustively, and choose
+  retry/stop/next task from the named outcome; the host is the single writer of shared data.

@@ -9,13 +9,15 @@ A component's internal shape is the same as a plugin's: business judgement is wr
 
 The difference is not in shape but in **whether the problem statement still holds after replacement**: if yes it is a plugin, if no it is a component. The detailed comparison is in `references/plugins.md`.
 
-### Atomic operations versus task machines
+### Atomic operations are task machines
 
-A component is not a machine for every function. It owns one coherent answer set: a small set of **atomic operations** over shared data (look up a book, look up a copy's loan situation, register a member, create/read/update/delete a loan record) and, only where needed, the **task machines** for real flows.
+A component is not a bag of public pure functions. It owns one coherent answer set: a small set of **atomic operations**, each declared as a **task machine** over shared data (look up a book, look up a copy's loan situation, register a member, create/read/update/delete a loan record).
 
-Data records carry no lifecycle state. The state belongs to the process: if an operation can be interrupted halfway (for example a lookup loses its connection and must either retry or return a named failure reason), that progress and outcome are a task machine declared with the kernel form. A single pure lookup or CRUD step needs no task machine; wrapping it in one adds a fake state machine without a process.
+Data records carry no state, but operations do. An operation that can be pending, waiting, succeeded or failed has states; those states and their transitions belong to the component's task machine. A simple operation has a small machine (for example request → succeeded / failed); a complex operation has a richer one with named failure outcomes (for example not found, conflict, unavailable, refused). The caller receives typed permits/outcomes and must match every result variant exhaustively; the host can then choose to retry or stop from the failure reason without guessing what a call returned.
 
-The task machine lives with the operations it drives in the same feature file or folder. Do not create a `tasks/` directory or a wrapper-only module that merely forwards to pure functions. See [worked-example-library.md](worked-example-library.md) for the book, member and loan-record components.
+Pure functions that compute the transitions and business judgement stay **private** inside the component. The task machine is the only public door; do not export raw operations for the host to call directly. Keep private functions and the task declaration that drives them in the same feature file or folder; do not create a `tasks/` directory or wrapper-only file that forwards to pure functions without owning real states and outcomes.
+
+See [worked-example-library.md](worked-example-library.md) for the book, member and loan-record components where each operation is declared through its task machine.
 
 ### Neutral component vocabulary
 
@@ -65,7 +67,7 @@ The difference between judging the world yourself and passive evolution can be c
 2. **Is its input "a machine" or "an implementation"?** A concrete client, concrete SDK type or concrete function as input means the machine was not made the input.
 3. **Does it judge how far the world has evolved?** If so—e.g. "not ready yet", "time is up", "should be in retry"—then the lower layer's reality is duplicated and will drift and omit.
 4. **Does it name a provider, venue, protocol or external format in its types, variants or operations?** If yes, the specialization leaked into the component; move that vocabulary into a plugin and pass neutral facts through host wiring.
-5. **Does every task machine own a real process with progress or outcome, and live beside the operations it drives?** If a machine only wraps one CRUD call or forwards to pure functions, delete it; if its file is a dumping ground like `pure.rs` or `tasks/`, keep the feature together instead.
+5. **Is every exposed operation declared by a task machine with its own states and typed outcomes, while its pure functions stay private?** If an operation is exposed as a raw function for the host to call, wrap it in its real task machine; if the file is a dumping ground like `pure.rs` or a forwarding-only `tasks/`, keep private functions and the machine together in the feature file.
 
 ## Not here (and where it belongs)
 
@@ -88,8 +90,10 @@ The difference between judging the world yourself and passive evolution can be c
 | State explosion | State count times event count makes the table unreadable | Split machines by cause of change, or extract pure computation into separate functions |
 | Only forwarding | Every method calls the same downstream and no rule lives here | It is not a component but an adapter; merge it back into a plugin |
 | Provider noun in the component | `ApprovedOrca`, `MarginfiAccount` or an email format appears in a component type even without importing the plugin | Replace with neutral venue/protocol facts; let host wiring supply the plugin's answer |
-| Task machine per CRUD call or `tasks/` wrapper | Every lookup creates a machine; `tasks/` only forwards pure functions | Keep atomic operations in the feature file; declare a task machine only for a process with progress/outcome |
-| Policy caught in a `pure.rs` dumping ground | The feature's pure rules are spread across a generic helper file | Keep the feature's values, operations and task machine together; move each rule to its owner |
+| Operation exposed as a raw function | Host calls `lookup(...)`/`parse(...)` directly and matches a return value; operation states are guessed outside the component | Declare the operation through its task machine with states/permits/outcomes; keep the implementation functions private |
+| `tasks/` forwarding wrapper | A file only forwards to pure functions and owns no states or outcomes | Keep private functions and the real task machine in the same feature file; delete the forwarding file |
+| Failure outcomes hidden in one generic error | Every failure collapses to one `failed` result; host must inspect strings to decide retry | Give each meaningful failure its own typed outcome; caller matches exhaustively and host chooses retry/stop from the outcome |
+| Policy caught in a `pure.rs` dumping ground | The feature's pure rules are spread across a generic helper file | Keep the feature's private functions, values and task machine together; move each rule to its owner |
 | Cyclic dependency | A needs B's rules and B needs A's | Extract a third component for shared rules, or demote one side to a record type |
 | Hiding configuration in a component | Behaviour depends on an injected switch that comes from configuration | Classification must be part of the code; configuration may only select implementations and parameters |
 
@@ -108,4 +112,4 @@ The difference between judging the world yourself and passive evolution can be c
 - List the state machine's cell count and unreachable cells, and point out any machine that is unreadable.
 - Mutate each business rule once and record whether a test fails.
 - Search component types and variant names for provider, venue, protocol or external-format nouns.
-- List every task machine and check it represents a real process, lives beside its operations, and is not a forward-only wrapper.
+- List every exposed operation and check it has a task machine with typed states/outcomes, private pure functions live beside it, and no raw function is called by the host.

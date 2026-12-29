@@ -3,11 +3,13 @@
 | Position | What it is | State | Advances what |
 | --- | --- | --- | --- |
 | Object | the data itself | none | — |
-| Operation | a pure function from input to output | none | — |
+| Operation | a pure function from input to output (its exposed interface is declared through a task machine) | none internally | — |
 | Task | the carrier of a sequence of operations; it invokes them in order | yes | local state |
 | Actor | the manager of tasks, advanced by one task after another | yes | global state |
 
 Together these four form a minimal complete set: any software can be described with them, and dropping any one makes something unsayable. Without object there is nothing to talk about; without operation, state has no source; without task, operations cannot be composed; without actor, there is no arbiter between tasks.
+
+An operation is a pure computation internally, but an **exposed atomic operation is still declared as a task machine**: pending, waiting, succeeded or failed are states of that operation, and the caller receives its typed outcomes/permits. Keeping those states in the operation's task machine is why the caller does not guess what a call returns and is forced (for example by an exhaustive match) to handle every failure outcome.
 
 ### The boundary rests on "the layer above recognises only the layer below's answers", not on module size
 

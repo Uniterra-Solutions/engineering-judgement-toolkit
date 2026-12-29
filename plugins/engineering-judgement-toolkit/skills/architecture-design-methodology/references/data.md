@@ -4,7 +4,7 @@ The principle of data is simple in itself: **only data, no behaviour**. What act
 
 ## 0. Records are facts, not processes
 
-A shared record describes values and recorded facts only: `Book`, `Copy`, `Member`, `LoanRecord`, `Fine` have fields and types, no lifecycle status, no derived judgement and no methods. Data itself has no state; **state belongs to the process**, in the task machine that drives the flow (for example a lookup that succeeded, is retrying or failed, or a loan flow in progress). A record may store a fact such as `returned_at`, but do not add a `status` field to replace a task declaration. See [worked-example-library.md](worked-example-library.md).
+A shared record describes values and recorded facts only: `Book`, `Copy`, `Member`, `LoanRecord`, `Fine` have fields and types, no lifecycle status, no derived judgement and no methods. Data itself has no state; **operation state belongs to the task machine** that declares that operation (for example a lookup that succeeded, is retrying or failed) and its flow states. A record may store a fact such as `returned_at`, but do not add a `status` field to replace a task declaration. See [worked-example-library.md](worked-example-library.md).
 
 ## 1. Pure data
 

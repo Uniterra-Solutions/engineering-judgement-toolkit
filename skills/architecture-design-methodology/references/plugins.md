@@ -17,21 +17,21 @@ I/O stays in a small outer layer: receiving data, sending data and waiting all h
 - **Fast**: judgement without waiting, run tens of thousands of times, is just tens of thousands of function calls.
 - **Replaceable**: when the protocol changes, what changes is the small outer send/receive part, and judgement does not move.
 
-## 2. External: atomic adapter operations plus task machines for processes
+## 2. External: every adapter operation is a task machine
 
-A plugin is an adapter for one replaceable provider or implementation: one email provider, one database engine, one identity format. It exposes small atomic operations (CRUD for storage and mail, verify/compare/search for identity) and, where the operation is a real process, a declared task state machine.
+A plugin is an adapter for one replaceable provider or implementation: one email provider, one database engine, one identity format. It exposes its atomic operations (CRUD for storage and mail, verify/compare/search for identity) as declared task machines over internal **private** pure functions.
 
-**Data itself has no state; what has state is always a process.** A single CRUD or verify call needs no state machine; wrapping every call in one creates fake state. A task machine is for a process with progress and outcome: an email send that may be accepted, retried or fail with a named reason; a database operation interrupted halfway; a webhook delivery flow. Its events and states are declared with the kernel form, and the caller sees only the process state and result class, not the plugin's internal variables, caches or connections.
+Data itself has no state, but an operation does: pending, waiting, succeeded, failed and their failure kinds are states. Even a simple CRUD or verify call declares a small task machine (for example requested → succeeded / failed); a complex call declares a richer one with named failure outcomes (for example rejected, timeout, not found, conflict). The caller receives typed outcomes and matches them exhaustively; the host can decide retry or stop from the named failure reason without guessing what the call returned.
 
 Once declared, the implementation need not be known to external callers, and three things are already known:
 
 - Which stage the task is in now.
 - Which events can occur now, and which will not.
-- Whether failure is a terminal state, and whether it can be tried again.
+- Whether failure is a terminal state, whether it can be tried again, and what kind of failure it was.
 
-A plugin's external interface is therefore its declared operations and task machines, not concrete SDK functions.
+A plugin's external interface is therefore its declared task machines, not concrete SDK functions. Pure functions that implement the transitions and judgement stay private inside the plugin. Keep each operation's machine with its feature file; do not add a forwarding-only wrapper without states and outcomes.
 
-What the state machine declares is **process state**, not internal data. Intermediate variables, caches and connection pools all stay inside, invisible and unnecessary to the outside, because once internal state leaks out, the implementation is written into the interface.
+What the state machine declares is operation/process state, not internal data. Intermediate variables, caches and connection pools all stay inside, invisible and unnecessary to the outside, because once internal state leaks out, the implementation is written into the interface.
 
 ### One plugin per cause of change
 
@@ -60,7 +60,7 @@ Three corollaries follow, each usable to check existing code:
 1. **After replacing it, does the problem statement still hold?** If not, it is a business rule and belongs to a component.
 2. **Is all its judgement inside pure functions?** If judgement is buried between I/O and waiting, split it out: extract judgement into pure functions and leave only sending and receiving in I/O.
 3. **Does any external place call its concrete functions directly or name its types?** If so coupling is not eliminated, only moved.
-4. **Is each plugin one provider/implementation or cause of change, with atomic operations where one step suffices and a task machine only for a real process?** If one plugin branches on several providers or wraps every CRUD call in a fake machine, split the providers or remove the fake machine.
+4. **Is each plugin one provider/implementation or cause of change, with every exposed adapter operation declared by a task machine (simple or complex) and its pure functions private?** If one plugin branches on several providers, split it; if a host calls raw SDK/pure functions instead of a task machine, expose the operation through its task machine.
 
 ## Not here (and where it belongs)
 
@@ -79,7 +79,8 @@ Three corollaries follow, each usable to check existing code:
 | --- | --- | --- |
 | Judgement buried in I/O | Testing "should it retry" requires starting a real service and waiting for a timeout | Extract judgement into pure functions; I/O only sends and receives |
 | Task state machine only nominal | Only one `run()` externally, no state declared, so the caller guesses progress | Declare state and event; progress is declared, not guessed |
-| Task machine per CRUD/verify call | A one-step storage or identity operation is wrapped as a machine with no real progress | Expose the atomic operation; declare a task machine only for a process with progress/outcome |
+| Operation exposed as a raw function | A host calls a plugin's CRUD/verify function directly and interprets its return/error | Declare the operation through its task machine with typed states/outcomes; keep implementation functions private |
+| One generic failed outcome | Every failure is one variant or a string; host cannot tell retryable from terminal without parsing | Give each meaningful failure its own typed outcome; caller matches exhaustively and host retries/stops from it |
 | One plugin for many providers | `email` or `db` contains a provider switch and several SDKs | Split by provider/cause of change (one email provider, one database engine, one identity format per plugin) |
 | Internal state leaks | The interface returns an internal intermediate variable or connection object | Hand out only state, event and result class |
 | Externally attached to implementation | A plugin's types are named by a component or host, internal functions called | Go through the task state machine; convert types at the boundary |
@@ -107,4 +108,4 @@ Three corollaries follow, each usable to check existing code:
 - Check whether third-party types appear in upper-layer signatures.
 - Run the same contract test against each plugin and record whether the results agree.
 - Check each plugin is one provider/implementation; list any provider branches left in one plugin.
-- Check atomic CRUD/verify operations are not wrapped in task machines without a real process.
+- Check every exposed CRUD/verify/compare/search operation is declared by a task machine with typed outcomes and its implementation functions stay private.

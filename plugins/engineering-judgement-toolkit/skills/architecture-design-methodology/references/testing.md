@@ -4,10 +4,11 @@ The eight test methods (exhaustive testing, property-based testing, bounded exha
 
 What to test is decided by **position**, and right or wrong is decided by the **oracle**. The closer the oracle is to the problem statement, the more valuable the test; if the oracle is copied from the implementation, the test only proves the code equals itself.
 
-## Task machines exist only for processes
+## Every operation has a task machine
 
-Do not create a task state machine, or a `tasks/` wrapper, just to obtain a bounded exhaustive test for an atomic CRUD or lookup operation. Test pure atomic operations as pure functions (exhaustive or property-based tests); use bounded exhaustive traversal only for a task machine that owns a real process with progress, retry and outcome. A forward-only machine that merely calls one pure function has no process to walk and should be removed. See [worked-example-library.md](worked-example-library.md) for the distinction between book/member CRUD operations and the flows that need task machines.
+Every exposed atomic operation is declared by a task machine, even a simple lookup or CRUD call whose outcomes are only succeeded or failed. Its machine is tested by bounded exhaustive traversal of its reachable states/events/outcomes; complex failure structures are enumerated as named outcomes so the caller's exhaustive match covers all of them. Private pure functions inside the component/plugin are tested exhaustively or with property-based tests as implementation, but host callers never call them directly. A forwarding-only `tasks/` wrapper without states/outcomes is not a task machine and should be removed; see [worked-example-library.md](worked-example-library.md).
 
+## Starting point: test answers, not state
 ## Starting point: test answers, not state
 
 A position is tested only on **answers handed up by the layer below**: answers from tasks to operations, and task outcomes to the actor.
@@ -95,5 +96,5 @@ Ordered strongest to weakest; choose the highest one you can get:
 | A test double returning only fixed answers | The errors of passive evolution can never be tested |
 | Testing accidental complexity to raise coverage | It fails on any refactor; coverage rises while confidence does not |
 | Replacing bounded exhaustive testing with one passing E2E run | It walked one path, not the reachable subgraph |
-| Wrapping a CRUD/lookup operation in a task machine to test it | Adds a fake state machine and wrapper with no real process; the operation is already testable as a pure function | Keep the operation atomic; declare a task machine only when the flow has progress/outcome/retry, and test that process with bounded exhaustive traversal |
-| Creating `tasks/` files that only forward to pure functions | The boundary looks layered but owns no decision or state | Keep the task machine in the feature file with its operations; delete the forwarding file |
+| Exposing a lookup/CRUD operation as a raw function without a task machine | The caller guesses the return shape and may ignore a failure kind; Rust exhaustive matching cannot protect it | Declare the operation's task machine with every state/outcome; keep its pure functions private |
+| Creating `tasks/` files that only forward to pure functions | The boundary looks layered but owns no states or outcomes | Keep private functions and the real task machine (states/outcomes) in the same feature file; delete the forwarding file |

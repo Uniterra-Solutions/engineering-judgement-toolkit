@@ -23,6 +23,8 @@ Judgement still exists only in its state-machine table, not in conditional branc
 
 A component's internal functions are not called directly by the host, nor is a plugin's implementation, because that is the component's job. The host only connects machines: events are sent out by it, and outcomes and result classes are received by it.
 
+Every exposed operation has a task machine, even a simple lookup or CRUD call: its success, waiting and failure kinds are states. Matching the returned outcome exhaustively is a feature, not bureaucracy: Rust forces every listed outcome to be handled, so the host cannot silently ignore a failure kind. A host component may decide to retry, stop or choose the next task from the named failure outcome without guessing what the operation returned.
+
 ## 3. The same shape in two directions: a component pushes local, the host advances global passively
 
 The outcome handed out by a component's machine is the host's event. So how far inside a task it has got need not be judged by the host, because that step is some cell in the component state machine, not something for the host to guess.

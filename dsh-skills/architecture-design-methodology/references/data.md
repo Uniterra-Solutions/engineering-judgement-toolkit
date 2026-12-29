@@ -8,29 +8,9 @@ A data type has only two things: which fields it has, and the type of each field
 
 The only criterion for this layer: a type describes only shape; judgement is not carried by it. If a type has a method that judges, behaviour is hidden inside data, and that behaviour belongs to a component.
 
-## 2. Private data: make illegal input not exist at the type level
+## 2. Private data: declared by the layer that uses it
 
-This is the most important technique in data-model design.
-
-Every component and plugin can declare **data types belonging only to itself**, used for its own inputs and outputs. The purpose of a private type is not encapsulation but **making illegal combinations impossible to construct**; then a pure function always receives legal values and needs no checks inside.
-
-This gives three gains:
-
-1. **Pure functions stay clean**: defensive checks are no longer needed, early returns grown for error inputs are no longer needed, so every remaining branch in the function is a real business branch.
-2. **Fast**: validation is done once **at the moment of construction**; a value used by N functions does not pay N validation costs, and the execution path loses extra conditional jumps.
-3. **Testable**: illegal input is already excluded at the type level, so tests only cover branches inside the legal domain; the test input space shrinks from "all possible values" to "legal values", and the testability gain comes from here, not from more tests.
-
-### Concrete techniques
-
-- **Different types for the same thing at different stages**: an unvalidated string and a validated address are two types, not one type plus a "validated" boolean, because once a flag is added illegal combinations can still be constructed.
-- **Mutually exclusive cases use an enum or sum type**: do not use three nullable fields to mean "possibly A, B or C", because nullable fields allow "both A and B at once", which is exactly an illegal state.
-- **A single constructor**: validation is written only in the constructor, fields are not public, and the outside cannot bypass it; the constructor returns success or failure, and where to go after failure is the caller's business.
-- **Attach invariants to the type**: non-empty, range, normalisation (case, whitespace, units) are all done once at construction and never redone anywhere.
-- **Avoid naked primitive types**: identifiers, amounts and times are each a type and not interchangeable, because three strings or integers side by side can be swapped and code after the swap still looks correct.
-- **Deserialization is construction**: data arriving from a file, network or database must go through the same constructor; external input is never trusted, and this is not an extra check, it is the only check.
-- **Wrap only what will be confused or misused**: wrapping every integer buys unreadability, not safety.
-- **Validation rules that change do not go into the type**: what the type guarantees are structural invariants—non-empty, range and normalisation; "insufficient balance cannot transfer" changes with policy and belongs to a component's state machine.
-- **Close cross-process boundaries separately**: types disappear after serialization, so the receiver's constructor is the only line of defence; assuming the other side already validated hands the invariant guarantee to someone else's code.
+Every component and plugin can declare **data types belonging only to itself** for its own inputs and outputs; a type used in only one place stays private to that layer rather than entering shared data. The architectural point is ownership of the declaration; how to construct such a type, move judgement to construction and narrow the input domain (single constructor, sum types, typed identifiers, validation at the boundary) is micro implementation guidance in `write-the-smallest-complete-change`'s `references/implementation-guidance.md`.
 
 ## 3. The global data model: related to global state, but holding no state itself
 
@@ -50,7 +30,7 @@ These are counter-examples; fix them when they appear:
 ## Criteria: three checkable questions
 
 1. **Does this type have behaviour?** If so it is not pure data.
-2. **Can an illegal value be constructed for this pure function's input type?** If so the input domain was not narrowed, and validation will scatter to every call site.
+2. **Is this type declared by the layer that uses it, not leaked into shared data?** If it is shared, it must be named by multiple parties rather than being one layer's private structure.
 3. **Is this global value produced by the host and read-only everywhere else?** If not, it is a hidden dependency or a second truth.
 
 ## Not here (and where it belongs)
@@ -69,28 +49,22 @@ These are counter-examples; fix them when they appear:
 | Symptom | How it shows | Fix |
 | --- | --- | --- |
 | Data carries behaviour | A type has a method that judges | Move behaviour to a component; the type keeps only shape |
-| Flags instead of types | One type plus a boolean meaning "validated", "enabled" or "done" | Split into two types so illegal combinations cannot be constructed |
-| Naked primitive types | Three strings or three integers in a signature; one swapped order and it breaks | Give each a type, making interchange impossible |
-| Validation scattered | Several functions each check the same thing and the conditions drift | Centralise in the constructor; functions take only validated types |
 | Functions read the clock or randomness | Tests sleep, or rerun several times before a rare failure | Inject as parameters, provided by the host |
 | Global singleton | Mutable static state at module level | Have the host assemble connections and configuration and pass them in |
-| Deserialization does not validate | External data is turned directly into a type | Go through the same constructor; external input is never trusted |
 | Business state in the data layer | A table has "stage" but no corresponding state machine | State returns to a state machine; data records only results |
 | Derived values stored as fields | A field derivable from other fields, and they have been out of sync | Delete the field and compute it; if performance requires it, mark it as a rebuildable cache |
+| Private data leaks | A structure meant to stay private to a plugin or component appears in a shared position | Move it back to the layer that declared it; shared positions hold only types really named by multiple parties |
 
 ## How to test this layer
 
-- **Rejection test**: deliberately construct illegal combinations, e.g. empty string, out of range, two mutually exclusive flags both true, then confirm they **cannot be constructed at all**; this is the oracle of this layer—it judges "what is rejected".
-- **Constructor test**: one success and one failure per constructor. This is constant cost, written once.
-- **Pure function test**: the input domain has only legal values, so only business branches need covering; illegal inputs need not be retested, that is the constructor's job.
-- **Time and randomness**: inject as parameters and fix them in tests so execution is reproducible.
-- **Serialization round trip**: write out and read back, still a legal value; illegal ones are rejected where they are constructed.
+- **Data shape**: confirm a type carries only fields, with no judgement method and no I/O.
+- **Ownership and boundaries**: shared types are named by multiple parties; private types stay in their declaring layer; external input crosses a defined constructor boundary.
+- **Constructor and type-narrowing checks** (rejection, single constructor, deserialization): see `write-the-smallest-complete-change`'s `references/implementation-guidance.md` for the micro checks; `references/testing.md` gives the architecture-level test methods.
 
 ## Reconciliation checklist (the agent can run this itself)
 
 - List every data type and mark those with methods or judgement.
-- List every pure function's input type and ask of each: can an illegal value be constructed?
-- List primitive types in signatures (string, integer, boolean) and mark places where they could be confused.
+- List shared types and confirm each is really named by multiple parties; list private types and confirm they stay in their declaring layer.
 - Search for internal calls to "current time", "randomness", and global mutable state.
-- List every constructor and deserialization entry point and confirm external input goes through the same one.
 - List fields derivable from other data.
+- Check type construction, input narrowing and naming with `write-the-smallest-complete-change`'s `references/implementation-guidance.md`.

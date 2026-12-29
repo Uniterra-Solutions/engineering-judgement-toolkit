@@ -10,7 +10,7 @@ The only criterion for this layer: a type describes only shape; judgement is not
 
 ## 2. Private data: declared by the layer that uses it
 
-Every component and plugin can declare **data types belonging only to itself** for its own inputs and outputs; a type used in only one place stays private to that layer rather than entering shared data. The architectural point is ownership of the declaration; how to construct such a type, move judgement to construction and narrow the input domain (single constructor, sum types, typed identifiers, validation at the boundary) is micro implementation guidance in `write-the-smallest-complete-change`'s `references/implementation-guidance.md`.
+Every component and plugin can declare **data types belonging only to itself** for its own inputs and outputs; a type used in only one place stays private to that layer rather than entering shared data. The architectural point is ownership of the declaration; how to construct such a type, move judgement to construction and narrow the input domain (single constructor, sum types, typed identifiers, validation at the boundary) is micro implementation guidance in `write-the-smallest-complete-change/references/implementation-guidance.md`.
 
 ## 3. The global data model: related to global state, but holding no state itself
 
@@ -59,7 +59,7 @@ These are counter-examples; fix them when they appear:
 
 - **Data shape**: confirm a type carries only fields, with no judgement method and no I/O.
 - **Ownership and boundaries**: shared types are named by multiple parties; private types stay in their declaring layer; external input crosses a defined constructor boundary.
-- **Constructor and type-narrowing checks** (rejection, single constructor, deserialization): see `write-the-smallest-complete-change`'s `references/implementation-guidance.md` for the micro checks; `references/testing.md` gives the architecture-level test methods.
+- **Constructor and type-narrowing checks** (rejection, single constructor, deserialization): see `write-the-smallest-complete-change/references/implementation-guidance.md` for the micro checks; `references/testing.md` gives the architecture-level test methods.
 
 ## Reconciliation checklist (the agent can run this itself)
 
@@ -67,4 +67,4 @@ These are counter-examples; fix them when they appear:
 - List shared types and confirm each is really named by multiple parties; list private types and confirm they stay in their declaring layer.
 - Search for internal calls to "current time", "randomness", and global mutable state.
 - List fields derivable from other data.
-- Check type construction, input narrowing and naming with `write-the-smallest-complete-change`'s `references/implementation-guidance.md`.
+- Check type construction, input narrowing and naming with `write-the-smallest-complete-change/references/implementation-guidance.md`.

@@ -19,6 +19,12 @@
 - The shortest working diff wins once you know everything the change must touch; an unreadable one-liner is not
   short.
 
+## Feature files own their task machine
+
+- **One file, one feature.** Give each feature / answer set its own orthogonal file and keep that file's responsibilities distinct from its neighbours. Do not split by line count alone: a large single-answer-set file can stay; a file mixing several independent features should be split.
+- **The feature file is the interface.** A feature file owns its pure values, pure functions and its task-machine declaration (events, actions, transitions, lifecycle holder) together. Callers import that file's interface. Do not place the task machine in a separate wrapper file or `tasks/` directory that only forwards to the feature's pure functions.
+- **Splitting is a move.** Move the feature's code into its own file, keep its behavior, wire formats, schemas, errors and ordering unchanged, and update callers, exports and existing tests. Keeping a re-export for an existing public path is fine when callers need it; do not add a wrapper layer or new shape-scanning tests just to prove files moved. Existing business tests remain the oracle.
+
 ## Bug fixes, moves and merges
 
 - **Before editing a bug fix:** grep every caller of the function you touch. Fix the root cause once in the

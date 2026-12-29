@@ -76,3 +76,4 @@ appearance.
 | Project already installs a validation library and needs one schema check | Rung 4: use the installed library; do not add a second or hand-roll the rule |
 | Need to clamp a value to a range | Rung 5: keep the readable one-liner |
 | Bug appears in a helper called from three entry points | Not a rung choice: grep all callers, fix the root cause once in the helper, and keep its error handling and validation |
+| A new pure feature also needs a task machine | Rung 6: put its pure values, pure functions and task machine in one feature file that callers use directly; do not add a separate wrapper/task-machine file |

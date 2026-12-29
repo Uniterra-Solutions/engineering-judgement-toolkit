@@ -40,7 +40,7 @@ Not for:
    4. Is an already-installed dependency enough? Use it; never add a dependency for a few lines.
    5. Is a one-liner readable at a glance? Keep it one line.
    6. Otherwise, write the smallest workable code.
-3. **Apply the change discipline.** Preserve the existing structure and conventions; deletion beats addition; add no abstraction, wrapper, option or "later" code nobody asked for; use a one-line comment for the reason only when the code cannot express it.
+3. **Apply the change discipline.** Preserve the existing structure and conventions; deletion beats addition; add no abstraction, wrapper, option or "later" code nobody asked for; keep each feature's pure functions and its task machine together in the feature's own file, which is the interface callers use; use a one-line comment for the reason only when the code cannot express it.
 4. **Fix bugs at the shared root cause.** Before editing, grep every caller of the function you touch and fix the root cause once in shared code. Code you move or merge keeps its existing error handling and validation. Between options of equal size, take the one correct on edge cases.
 5. **Match the check to the logic.** New non-trivial logic gets one small test or an assert-based self-check; trivial edits get none. Known shortcuts carry `shortcut: <limitation>, <when to upgrade>`. The exact boundary is in `references/scope-and-checks.md`.
 6. **Close the reply.** End with one or two sentences on what was skipped or unchecked and any risk the user must know.
@@ -54,6 +54,7 @@ Not for:
 - **Test only new logic.** The test requirement applies to new non-trivial logic and behavior changes only — branches, loops, parsers, money or security paths, new scripts or apps — not to pure move refactors. Verification of moves is governed by `refactoring-methodology`'s existing business-test oracle; do not build a new test suite or equivalence harness to prove code moved. Trivial edits need no new test.
 - **Approved scope overrides minimalism.** Approved plan packages, architecture rulings and acceptance criteria override these minimalism rules. Do not narrow approved scope yourself; report requirement questions, uncertainties and conflicts in a report for higher-level decision. Do not introduce an "ultra" mode or let an agent question or veto approved requirements.
 - **Named boundaries are obligations.** Components, interfaces and boundaries explicitly named by a plan or architecture are required structure, not removable "unnecessary abstractions".
+- **A feature file owns its task machine.** Keep one feature's pure values, pure functions and its task-machine declaration (events, actions, transitions, holder) together in one orthogonal feature file; that file is the caller-facing interface. Do not add a separate wrapper or task-machine file that only forwards to the feature. When a file mixes independent features, split it along orthogonal feature/answer-set boundaries and update callers and existing tests; a split is a move, not a new layer.
 - **Shortcuts declare themselves.** A known shortcut gets a code comment in the form `shortcut: <limitation>, <when to upgrade>`.
 - **Always close the reply.** End with one or two sentences stating what was skipped or unchecked and any risk the user must know.
 

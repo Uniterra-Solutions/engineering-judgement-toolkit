@@ -1,72 +1,80 @@
-# host — the holder of global state, and the only external caller
+# host — global state, the only actor, the only writer
 
-The host is the core's external caller; all its exchanges with components and plugins go through their declared operations and task state machines. It has the same shape as a component—pure functions plus a declared task state machine—the difference being that **global state** is held by it, while local state is held by components.
+The host is the **only actor** that receives outcomes from every component and plugin and the only one able to advance global state from those results. It is also the **single writer of shared data**, the single inlet for "now"/randomness/request identifiers, the composition root, and the owner of global flows, retry/recovery/stop business decisions, lifecycle and runtime scheduling.
+
+Components and plugins are atomic units of a flow. They cannot and should not know what the whole program's global state looks like. That is why the host exists: only it can see all returned outcomes and decide the next global step. Its exchanges with components and plugins go through their declared task machines.
 
 ## 0. Host components and runtime
 
-The host may be several **host components** plus a runtime. Each host component owns one global flow/actor over shared state: for example a member-management host component composes the member component with identity verification and fine-record flows; a book-management host component composes the book component and its tasks; a loan-record-management host component composes the loan-record component; a notification host component delivers user notifications and webhooks through provider plugins. The runtime is the composition root that wires the host components, plugins and lower tasks together.
+The host may be several **host components** plus a runtime. Each host component owns one global flow/actor over shared state: for example a member-management host component composes the member component with identity verification and fine-record flows; a book-management host component composes the book component and its tasks; a loan-record-management host component composes the loan-record component; a notification host component delivers user notifications and webhooks through provider plugins. The runtime is the composition root that wires the host components, plugins and lower tasks together, owns lifecycle and the scheduler.
 
-Do not put all global flows into one giant host wiring file, and do not collect host policy in a `pure.rs` dump. A host component may match task outcomes and pass facts to the next task, but it must not re-decide a lower answer or duplicate a decision already owned by a component/plugin. See [worked-example-library.md](worked-example-library.md) for the five host components.
+**Why split instead of one giant host?** One giant wiring file mixes unrelated global flows, makes one flow's change touch others, and makes state/unwind/testing unreadable. Splitting per global flow gives each flow one owner and a small task machine that can be boundedly exhaustively tested; the runtime only composes them and supplies I/O/clock/scheduling. Do not collect host policy in a `pure.rs` dump.
 
-## 1. The same shape, different state
+## 1. Same shape as a component, different state
 
 | | component | host |
 | --- | --- | --- |
-| Holds | local state | global state |
-| How it advances | a sequence of calls; task outcomes are handed out | advanced by task outcomes |
-| What it judges | business policy (local): is this request allowed | business policy (global): which task may start, whether it may run in parallel, when it ends |
-| What it does not judge | how far the world has evolved | how far inside a task it has got |
+| Holds | local operation state / its answer set | global state |
+| How it advances | consumes neutral events/answers for its own task machine | advanced by component/plugin task outcomes; drives their machines |
+| What it judges | business policy local to its answer set (is this request allowed?) | global flow policy (which task may start, retry/recover/stop/next, when it ends) |
+| What it does not judge | global state; how far the world/other flows have progressed | how far inside a task it has got; lower business preconditions already answered |
 
-Judgement still exists only in its state-machine table, not in conditional branches in code. So "the host has zero business judgement" means there is no judgement outside the table, not that there is none inside it.
+Judgement still exists only in a task-machine table, not in conditional branches in code. "Host has no business judgement" means there is no judgement outside its declared flow tables, not that it has none.
 
-## 2. Exchanges only through task state machines
+### Host flow task machines
 
-A component's internal functions are not called directly by the host, nor is a plugin's implementation, because that is the component's job. The host only connects machines: events are sent out by it, and outcomes and result classes are received by it.
+Each host flow is itself declared as a task machine (states, events/outcomes, logical transitions and outcomes/permits) whose table drives the relevant component/plugin task machines. **Why?** Host flow receives many outcomes and decides retry/recover/stop/next-task; making those business transitions explicit lets Rust's compiler enforce exhaustive handling of every outcome and lets bounded exhaustive tests verify the flow's state/outcome space. An imperative `if/else` chain would hide transition rules, escape exhaustive checking, and duplicate policy.
 
-Every exposed operation has a task machine, even a simple lookup or CRUD call: its success, waiting and failure kinds are states. Matching the returned outcome exhaustively is a feature, not bureaucracy: Rust forces every listed outcome to be handled, so the host cannot silently ignore a failure kind. A host component may decide to retry, stop or choose the next task from the named failure outcome without guessing what the operation returned.
+Host flow task-machine states are logical business stages (for example `Idle`, `AwaitingMember`, `Completed`, `RetryRequested`, `Stopped`), not timers/backoff counters. The host flow may return an action/outcome such as `RetryRequested(StoreUnavailable)`; the runtime scheduler performs the wait/backoff/attempt bookkeeping outside the state machine and starts/resumes the next attempt. See [worked-example-library.md](worked-example-library.md) for a concrete host flow transition table.
 
-Why must the host go through the machine instead of calling the operation's function? Because the host is the place that decides retry/stop and continues the global flow. If it consumed a raw return value, it would have to reconstruct the operation's state in its own code, guess which errors are retryable, and duplicate knowledge that belongs to the component. Driving the task machine keeps retry policy in the host while keeping operation state and failure classification in the operation's owner.
+## 2. Exchanges only through task machines
 
-## 3. The same shape in two directions: a component pushes local, the host advances global passively
+A component's private functions are not called directly by the host, nor is a plugin's implementation. The host drives the declared task machines: it presents events, receives permits, executes declared effects through the appropriate plugin task machine or runtime I/O, returns result events, and receives typed outcomes. Every exposed operation has its own task machine, including simple lookup/CRUD/verify: its pending/waiting/succeeded/failed kinds are states.
 
-The outcome handed out by a component's machine is the host's event. So how far inside a task it has got need not be judged by the host, because that step is some cell in the component state machine, not something for the host to guess.
+**Why must the host go through the machine?** Because the host is the only actor that receives all outcomes and decides retry/recover/stop/next in global context. If it consumed a raw return value, it would reconstruct operation state in its own code and guess which errors can be retried, duplicating judgement with the operation's owner. Driving the task machine keeps operation state and failure classification in the component/plugin and retry/stop policy in the host flow table.
 
-The difference is only direction: local progress advances by the component consuming answers from below; global progress advances by the host consuming task outcomes. Neither predicts; both only read.
+**Component↔plugin connection**: the component task machine emits a neutral permit; the host drives the matching plugin task machine or runtime I/O; the plugin returns its typed outcome to the host; host wiring mechanically maps the result to the neutral result event declared by the component's task machine and sends it back. The component never calls or sees the plugin machine. This avoids coupling essential and accidental complexity and leaves the component generic. Host wiring may pass concrete values/types between the sides, but must not invent a business rule or re-decide a lower answer.
 
-## 4. It is the single inlet for "now"
+**Why may host wiring name concrete types only to pass values?** Passing a value needs its type; that is mechanical wiring. Using the fields to judge validity/retry is policy: it duplicates the owner's decision and can drift or race with the owner (time-of-check/time-of-use). Host consumes the lower answer or flow table result instead.
 
-What has state is always a process, and the global "now"—including timestamps, random seeds, request identifiers and external input—can have only one source. That source is the host: values are read or produced there once, then passed in.
+## 3. Retry, recovery and scheduling
 
-This makes two things hold at once:
+- **Business decision**: the host flow task machine receives the typed outcome and decides the logical transition: retry, recover, stop, or next task. This is where changing a previously fail-closed outcome into a recoverable one is edited; the lower atomic operation stays unchanged.
+- **Scheduling/runtime**: waiting time, timers, backoff delays and attempt bookkeeping belong to the runtime scheduler, outside the host flow task machine's state set. **Why?** Putting time/attempt state into the state set makes it a function of time, no longer finite/enumerable, and bounded exhaustive testing fails; the same logical flow would inspect differently depending on when it is called. Scheduling state also belongs to the scheduler, which executes the flow's declared logical action and delivers the next outcome/event.
+- **No plugin/component decides business retry/terminal**: they only classify what happened (including ambiguity/possibly-sent). If both plugin and host decided, there would be two judgement logics.
 
-- **Pure functions stay pure**: time is a parameter, not an environment the function reads itself.
-- **Only one truth**: if three modules each read the clock, one operation has three "nows" whose ordering cannot be reproduced.
+## 4. The single writer and single "now"
 
-## 5. Three more things that belong only here
+**Shared data has exactly one writer: the host.** If components and plugins could also write, only a god could know which value is true at a particular moment; concurrent writes race, ordering/audit become ambiguous, and no one can say whether a failure left the data updated. Every other position reads; caches/indexes are internal, rebuildable, never a second truth. The host records the authoritative result and ordering.
 
-- **Assembly**: which component uses which plugin machine is decided here, and values are passed here too; this is the only place that knows both sides.
-- **Lifecycle**: the order of starting, becoming ready and shutting down, and on failure cleaning up in reverse order.
-- **Writing shared data**: the host is the only legal writer.
+**The host is the single inlet for "now", randomness and request identifiers.** Values are produced once and passed in. **Why?** Besides making tests deterministic/fast, it eliminates local data inconsistency: if two threads/components each read a clock, an unexpected scheduling or multithreading change can give them different "now" values for the same operation, so ordering/snapshots disagree. One value from the host is one truth.
 
-Scheduling and timing—timers, retry cadence and backpressure—are also at this layer, but **must be outside the business state machine**; the next section says why.
+## 5. Other responsibilities
 
-## Criteria: four checkable questions
+- **Assembly**: which component connects to which plugin task machine is decided here, and values are passed here too; this is the only place that knows both sides. Oracle for this is wiring/order, not business results.
+- **Lifecycle**: startup order, becoming ready, shutdown cleanup in reverse dependency order and on failure paths. **Why reverse order?** Later resources may depend on earlier ones, so stopping in reverse prevents half-written state/leaks; the failure path must run cleanup too or a failed start leaves resources behind.
+- **Configuration**: may only select implementations and parameters, never the decision structure. **Why?** If code takes completely different decisions because of configuration, configuration becomes a second code and its state set becomes data-dependent/not fixed-enumerable; decision structure stays in the declared task-machine table.
+
+## Criteria: five checkable questions
 
 1. **Is there any direct call to a pure function, i.e. skipping the task?** If so separation is broken.
-2. **Is there time in the state machine?** If states like timeout, retrying or backing off appear, the state set becomes a function of time, no longer enumerable, and bounded exhaustive testing fails on the spot.
-3. **Are there business conditional branches in code?** List every `if` in the host and ask of each "is this wiring or a rule"; if a rule, move it back into a component's table.
-4. **Does it introduce a new business rule or judge progress for a lower layer?** Wiring may name concrete types by value to pass them, but it must not decide them again; local progress is not its judgement.
+2. **Is there time/scheduling state in a task machine?** If states like timeout, waiting timer, retrying/backoff attempt appear, the state set becomes a function of time and bounded exhaustive testing fails; keep logical retry/recover/stop transitions in the host flow machine and waits/attempt bookkeeping in the scheduler.
+3. **Are there business conditional branches in code outside task-machine tables?** List every `if`; ask "is this wiring or a rule"; if a rule, move it into the owning component/plugin or host flow table. Duplicated check of a lower condition is a second truth/TOCTOU.
+4. **Does it introduce a new business rule or judge progress for a lower layer?** Wiring may name concrete types by value to pass them, but must not decide them again; local progress is not its judgement.
+5. **Is it the single writer of shared data and single inlet for now/randomness?** If not, a second writer or second "now" produces an unknowable truth; move writes/production to host.
 
 ## Not here (and where it belongs)
 
 | Thing | Where it belongs |
 | --- | --- |
-| Local business rules, state sets | components |
+| Local business rules, local state sets | components |
 | External system details and SDK types | plugins |
-| Cache and a second truth | must not exist; rebuild if acceleration is needed |
-| Judging progress inside a task | the component's state machine; the host reads only outcomes |
-| Classification of behaviour (which case takes which path) | the table of the corresponding machine |
-| Reading the clock, randomness | produced by the host and passed in; implementation details in plugins |
+| Cache and a second truth | must not exist; rebuildable internal cache stays in plugin, never authoritative |
+| Judging progress inside a task | the component/plugin task machine; host reads only outcomes |
+| Classification of failure | the owning task machine's typed outcome; host chooses business retry/recover/stop |
+| Scheduling waits/backoff/attempt bookkeeping | runtime scheduler outside business state machines |
+| Reading the clock, randomness | produced by host once and passed in |
+| Universal contract layer | not needed; connect neutral permits/events to plugin task machines in wiring |
 
 ## Failure modes
 
@@ -75,32 +83,37 @@ Scheduling and timing—timers, retry cadence and backpressure—are also at thi
 | Judging progress for a lower layer | Conditions like "it should be done" or "probably at step two" appear | Delete them; wait for the outcome |
 | All host flows in one file or a `pure.rs` policy dump | One giant wiring file mixes unrelated global flows; helper files accumulate business rules | Split by global flow into host components plus a runtime; keep rules with their lower owner |
 | Host duplicates a lower decision | Host checks a condition the component/plugin already answered, or has a second copy of a mapping | Match the lower answer or permit; delete the duplicate decision |
-| Names a type only to pass it | Host wiring must pass concrete types between layers | Allowed: naming types to pass values is wiring; disallowed only when the host invents a new rule or re-decides the answer |
-| Making decisions casually | "If the amount is less than…, skip" appears | Move into the component's table; the host only looks up the table |
-| Scheduling state in the state machine | wait, retrying, backing off appear in the state set | Keep scheduling outside the state machine; the table expresses only business stages |
-| Configuration becomes a second code | The same code takes completely different decisions because of configuration | Configuration may only select implementation and parameters; decision structure must be in code |
-| Skipping the task to call an operation | The host calls a pure function directly | Always go through the task, because the task is the only entry that can advance state |
-| Lower layer reads the clock itself | A component or plugin calls "the current time" internally | Pass it in from the host; the host is the single inlet for "now" |
-| Writing a cache in the host | The host keeps a copy for performance | That is a second writer; use a plugin's internal cache, or rebuild |
-| Wrong shutdown order | Resources leak on stop, or data is only half written | Lifecycle must have an explicit reverse order, and the failure path must run it too |
+| Component/plugin drives another layer | Component calls plugin or plugin calls another plugin | Host drives both task machines and connects values; components/plugins do not know each other |
+| Host flow not declared as task machine | Global retry/stop branches are hidden in imperative if/else | Declare the host flow's states/outcomes/transitions explicitly so compiler + exhaustive tests check them |
+| Scheduling state in the state machine | wait, retry timer, backing off, attempt count appear in the state set | Keep waits/attempt bookkeeping in runtime scheduler outside the machine; machine declares logical business transitions only |
+| Plugin/component decides retry/terminal | Outcome carries `retryable`/`terminal` policy or plugin silently retries risky effects | Move policy to host flow; lower layer reports facts/ambiguity only |
+| Skipping the task to call an operation | Host calls a pure function directly | Always go through the task, because the task is the only entry that can advance state |
+| Lower layer reads the clock itself | A component or plugin calls "the current time" internally | Pass it in from the host; host is the single inlet |
+| Multiple writers | Two positions write shared data; data truth unclear | Only host writes; others send permits/outcomes |
+| Writing a cache as authoritative data in host | Host keeps a copy for performance | That is a second writer; use plugin-internal rebuildable cache or read authoritative host write |
+| Configuration becomes a second code | Same code takes completely different decisions because of configuration | Configuration may only select implementation and parameters; decision structure in code |
+| Wrong shutdown order | Resources leak on stop, or data is only half written | Explicit reverse dependency order and failure-path cleanup |
+| Names concrete type to judge a rule | Host inspects fields to decide retry/validity instead of consuming outcome | Consume typed outcome/table decision; naming types only to pass values is allowed |
 
 ## How to test this layer
 
-The host tests **advancement and wiring**, not local business logic:
+The host tests **advancement, wiring and lifecycle**, not local business logic:
 
-- **Replace every lower layer with a test double, and make the test double a machine rather than a function**: outcomes must be handed out by the test double in any order, including success, failure, undecidable and delayed, so "passively advancing global state" itself can be covered by exhaustive testing; this is the most important test shape at this layer.
-- **Passing**: record which event went to which machine, in what order, with what value.
-- **Lifecycle**: run start failure, interrupted start and shutdown cleanup once each, with ordering and completeness as oracles, not output values.
+- **Host flow task machine**: bounded exhaustive testing of its logical states/events/outcomes; retry/recover/stop decisions are verified as table transitions, with scheduler behavior separated.
+- **Replace every lower layer with a scripted test double machine**, not a function: outcomes are handed out in any order, including success, failure, undecidable, delayed and ambiguous, so passive global advancement is covered.
+- **Passing/ordering**: record which event went to which machine, in what order, with what value.
+- **Lifecycle**: run start failure, interrupted start and shutdown cleanup once each, with ordering and completeness as oracles, not business outputs.
 - **Assertions that should not exist**: if a host test needs to assert local business results, the rule leaked into the host.
 
 ## Reconciliation checklist (the agent can run this itself)
 
-- List the host's dependencies and mark any edge pointing to a module of pure functions.
-- List the host's state set and mark any time-related state.
-- List all conditional branches in the host and classify each as wiring or rule.
+- List the host's dependencies and mark any edge pointing to a module of pure functions (except wiring value passing) or direct plugin internals.
+- List every host flow task machine and check its states contain no time/scheduling state.
+- List all conditional branches in host code and classify each as wiring or a rule; remove duplicated lower decisions.
 - Search for progress-style judgements such as should, probably, roughly, and delete each.
-- Search for lower-layer calls to the clock and randomness; confirm only the host reads them.
-- List every place that writes shared data and confirm it is only the host.
-- List shutdown cleanup steps and confirm they run in reverse order of startup.
-- List host components and the runtime; confirm each owns one global flow and no giant wiring file or `pure.rs` policy dump exists.
-- Check host code for a second copy of a lower decision; remove it and consume the lower answer instead.
+- Search for lower-layer calls to the clock/randomness; confirm only host reads/produces them.
+- List every place that writes shared data and confirm it is only host.
+- List shutdown cleanup steps and confirm reverse order plus failure path.
+- List host components and runtime; confirm each owns one global flow and no giant wiring file or `pure.rs` policy dump.
+- Check component↔plugin connection: component emits neutral permits, host drives plugin task machines and returns declared neutral events back; component never names/drives plugin.
+- Check retry/recover/stop decisions live in host flow tables; waits/backoff/attempts live in runtime scheduler.

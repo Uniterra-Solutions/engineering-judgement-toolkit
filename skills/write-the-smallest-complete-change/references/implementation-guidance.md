@@ -45,3 +45,11 @@ A good name tells a reader what it is or does **without reading the body or need
 - **Naming is part of the change surface**: new public names must be unambiguous in the project's vocabulary; avoid abbreviations or overloaded words that need explanation.
 
 Check: give the name to someone who has not read the body and ask what it does. If the answer needs a comment or a guess at which `report`/`data`/`result` is meant, rename it.
+
+## Update the repository knowledge base with every implementation
+
+An implementation is not complete until the repository's knowledge base reflects it. Update it in the **same change**, not in a later cleanup:
+
+- Update the branch/test inventory, `AGENTS.md` files, root index and any equivalent project knowledge base using the repository's own scan or update tool. Follow the repository's knowledge-base skill and validation script when one exists.
+- New feature files and modules need their index entries; moved or renamed files need their citations updated; changed behavior needs its branch/test descriptions updated; counts must match the tree. Do not leave stale rows, paths or counts for someone else to fix.
+- Run the knowledge-base validator or consistency check before declaring the change done. A code change that leaves the knowledge base stale is an unfinished change, even when tests pass.

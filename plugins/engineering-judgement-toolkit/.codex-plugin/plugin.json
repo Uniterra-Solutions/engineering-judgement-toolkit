@@ -1,6 +1,6 @@
 {
   "name": "engineering-judgement-toolkit",
-  "version": "6.4.3",
+  "version": "6.4.4",
   "description": "Engineering Judgement Toolkit: seven skills for engineering judgement — architecture design, refactoring and behavior-preserving migration, smallest complete code changes, repository knowledge-base mapping, search-based crash reproduction, algorithmic optimization, and explaining a design to a non-technician.",
   "skills": "./skills/",
   "interface": {

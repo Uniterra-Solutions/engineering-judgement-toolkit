@@ -43,7 +43,8 @@ Not for:
 3. **Apply the change discipline.** Preserve the existing structure and conventions; deletion beats addition; add no abstraction, wrapper, option or "later" code nobody asked for; keep each feature's pure functions and its task machine together in the feature's own file, which is the interface callers use; narrow input types and judge at construction (see `references/implementation-guidance.md`); name each symbol so it says what it is without a comment; use a one-line comment for the reason only when the code cannot express it.
 4. **Fix bugs at the shared root cause.** Before editing, grep every caller of the function you touch and fix the root cause once in shared code. Code you move or merge keeps its existing error handling and validation. Between options of equal size, take the one correct on edge cases.
 5. **Match the check to the logic.** New non-trivial logic gets one small test or an assert-based self-check; trivial edits get none. Known shortcuts carry `shortcut: <limitation>, <when to upgrade>`. The exact boundary is in `references/scope-and-checks.md`.
-6. **Close the reply.** End with one or two sentences on what was skipped or unchecked and any risk the user must know.
+6. **Update the repository knowledge base.** In the same change, update the project's known branch/test inventory, `AGENTS.md` or equivalent index and its counts using the repository's own tool, and run its consistency check (details in `references/implementation-guidance.md`). A stale knowledge base means the change is unfinished.
+7. **Close the reply.** End with one or two sentences on what was skipped or unchecked and any risk the user must know.
 
 ## Hard invariants
 
@@ -55,6 +56,7 @@ Not for:
 - **Approved scope overrides minimalism.** Approved plan packages, architecture rulings and acceptance criteria override these minimalism rules. Do not narrow approved scope yourself; report requirement questions, uncertainties and conflicts in a report for higher-level decision. Do not introduce an "ultra" mode or let an agent question or veto approved requirements.
 - **Named boundaries are obligations.** Components, interfaces and boundaries explicitly named by a plan or architecture are required structure, not removable "unnecessary abstractions".
 - **A feature file owns its task machine.** Keep one feature's pure values, pure functions and its task-machine declaration (events, actions, transitions, holder) together in one orthogonal feature file; that file is the caller-facing interface. Do not add a separate wrapper or task-machine file that only forwards to the feature. When a file mixes independent features, split it along orthogonal feature/answer-set boundaries and update callers and existing tests; a split is a move, not a new layer.
+- **Leave the knowledge base current.** Every implementation change updates the repository's branch/test inventory, `AGENTS.md` or equivalent knowledge base and index counts in the same change, and passes its consistency check.
 - **Shortcuts declare themselves.** A known shortcut gets a code comment in the form `shortcut: <limitation>, <when to upgrade>`.
 - **Always close the reply.** End with one or two sentences stating what was skipped or unchecked and any risk the user must know.
 
@@ -64,7 +66,7 @@ Not for:
 | --- | --- |
 | `references/change-ladder.md` | Before choosing an implementation option: what each of the six rungs means, what "fully works" requires, and how to apply skip, reuse, dependency and comment rules. |
 | `references/scope-and-checks.md` | Before editing and before replying: the change-surface checklist, change discipline, bug-fix and move/merge rules, the test-versus-trivial boundary, shortcut format, authority boundaries and attribution. |
-| `references/implementation-guidance.md` | When constructing a type, placing a validation/judgement check, narrowing an input domain, or naming a new function/type: move judgement to construction with private types, and name the concrete object/purpose rather than a generic category. |
+| `references/implementation-guidance.md` | When constructing a type, placing a validation/judgement check, narrowing an input domain, naming a new function/type, or finishing a change: move judgement to construction with private types, name the concrete object/purpose rather than a generic category, and update the repository knowledge base in the same change. |
 
 ## Scripts
 

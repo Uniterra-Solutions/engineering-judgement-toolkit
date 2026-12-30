@@ -1,6 +1,6 @@
 ---
 name: write-the-smallest-complete-change
-description: "A micro-level coding methodology: whenever an agent needs to write any code, it must first read the actual affected code, list the change surface, then make the smallest complete change that works—reuse existing helpers, platform features and installed dependencies before writing new code, fix bugs once at the shared root cause, and add one small check only for new non-trivial logic. Use when writing, fixing, reviewing or sizing a code change, deciding whether an abstraction or option is needed, or deciding whether to add a dependency."
+description: "A micro-level coding methodology: whenever an agent needs to write any code, it must first read this skill; then read the affected code, list the change surface, then make the smallest complete change that works—reuse existing helpers, platform features and installed dependencies before writing new code, fix bugs once at the shared root cause, and add one small check only for new non-trivial logic. Use when writing, fixing, reviewing or sizing a code change, deciding whether an abstraction or option is needed, or deciding whether to add a dependency."
 license: MIT
 compatibility: "Cross-platform (Linux, macOS, Windows); requires only an Agent Skills-compatible host."
 metadata:

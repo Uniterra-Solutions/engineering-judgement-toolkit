@@ -1,5 +1,5 @@
 name: engineering-judgement-toolkit
-version: 6.6.1
+version: 6.6.2
 description: >
   Engineering Judgement Toolkit — seven skills for making and checking engineering decisions.
   engineering-judgement-toolkit:architecture-design-methodology describes a program as four positions and places every decision in
@@ -9,7 +9,7 @@ description: >
   existing business tests as the oracle, deletes the old path in the same slice, and refuses test scaffolding
   built only to prove code moved.
   engineering-judgement-toolkit:write-the-smallest-complete-change makes the smallest complete code change:
-  whenever an agent needs to write any code it must first read the actual affected code, read the change surface, climb from skip or reuse to the minimum working code, keep each feature file and its task machine together, narrow input types and judge at construction, name what each symbol is, keep the repository knowledge base current, and test only new logic.
+  whenever an agent needs to write any code it must first read this skill, then read the affected code, read the change surface, climb from skip or reuse to the minimum working code, keep each feature file and its task machine together, narrow input types and judge at construction, name what each symbol is, keep the repository knowledge base current, and test only new logic.
   engineering-judgement-toolkit:search-based-crash-reproduction fixes the assertion first, then reverses the guards a result needs.
   engineering-judgement-toolkit:algorithmic-optimize-methodology replaces the cost function rather than the constant —
   naming the technique and the new curve, and proving both on a measured scale curve.
